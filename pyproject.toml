@@ -8,6 +8,7 @@ dependencies = [
     "beautifulsoup4>=4.15.0",
     "claude-agent-sdk>=0.2.189",
     "fastapi>=0.165.0",
+    "geonamescache>=3.0.2",
     "playwright>=1.65.2",
     "uvicorn>=0.54.0",
 ]

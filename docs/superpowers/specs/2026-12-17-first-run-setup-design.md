@@ -109,5 +109,8 @@ Screen layout and wording, how the checks are organised in code, the exact workf
 
 ## Discovered Work
 
+- [x] Refuse impossible locations ("Dublin, Hungary"): an offline place list
+  (`geonamescache`), chosen over an online lookup so the city is sent nowhere.
+
 - The agent SDK ships its own Claude CLI; the sign-in check uses that one.
 - Backlog: the Run dialog's "Search signed in" tooltip states an outdated pacing.

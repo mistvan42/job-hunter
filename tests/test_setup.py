@@ -110,3 +110,26 @@ def test_old_company_records_are_renamed():
     assert record["country"] == "Hungary" and record["per_employee"] == {"group": None, "local": None}
     assert record["info"]["employees_local"]["value"] == 5 and record["info"]["local_office_role"] == "R&D"
     assert not any("hungary" in k or "budapest" in k for k in record["info"])
+
+
+@pytest.mark.parametrize("city, country", [("Dublin", "Ireland"), ("münchen", "germany"), ("Wien", "Austria"), ("", "Hungary")])
+def test_a_real_place_is_accepted(client, city, country):
+    saved = client.post("/api/setup", json={"location": {"city": city, "country": country}})
+    assert saved.status_code == 200
+    assert store.load_location() == Location(city=city, country=country.title())  # the country as the list spells it
+
+
+@pytest.mark.parametrize("city, country, said", [
+    ("Dublin", "Hungary", "No Dublin in Hungary. Found in: Ireland"),
+    ("Xyzzyville", "Hungary", "leave the city empty"),
+    ("", "Narnia", "Unknown country: Narnia"),
+    ("Dublin", " ", "country"),
+])
+def test_an_impossible_place_is_refused(client, city, country, said):
+    refused = client.post("/api/setup", json={"location": {"city": city, "country": country}, "experience": "x"})
+    assert refused.status_code == 422 and said in refused.json()["detail"]
+    assert store.load_location() == Location(city="Budapest", country="Hungary")
+
+
+def test_setup_offers_the_country_names(client):
+    assert {"Hungary", "Ireland", "United States"} <= set(client.get("/api/setup").json()["countries"])

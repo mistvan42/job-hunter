@@ -26,7 +26,7 @@ job-hunter/
 │   ├── prompts/               # profiler.md, scout.md, gate.md, grader.md, company.md
 │   ├── static/index.html      # the web app (vanilla JS, one file): Jobs, Profile, Runs views + a Sites pane on the left (status and sign-in only; the sources are chosen in the Run dialog)
 │   └── utils/
-│       ├── location_utils.py  # Location (city, country): the search area, and whether it is in Hungary
+│       ├── location_utils.py  # Location (city, country): the search area, checked against an offline place list
 │       ├── store_utils.py     # JSON files, duplicates (match_key), company_key, feedback, proposals, runs
 │       ├── company_utils.py   # revenue per employee (group / Hungarian entity) with its basis; one-line brief for the grader
 │       ├── stock_utils.py     # one year of weekly closes from Yahoo Finance's chart endpoint
@@ -87,6 +87,12 @@ company researcher. Each site says which locations it serves
 (`crawler.sites_for`), so Profession.hu appears only for Hungary. Positive: no
 country is built into the run. Negative: only Hungary has been tried against the
 real sites.
+
+A typed location is checked once, when it is saved: the country must be a known
+one, and the city, if given, must exist in it. The list is offline
+(`geonamescache`), so the city is sent to no lookup service. Negative: a large
+dependency, and very small places or regions are refused (leave the city empty
+to search the whole country).
 
 The server listens on localhost unless `--host` says otherwise: it has no
 password and holds the user's experience.

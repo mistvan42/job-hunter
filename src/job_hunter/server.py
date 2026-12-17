@@ -3,16 +3,16 @@ import asyncio
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field
 
 from job_hunter import crawler, first_run, runner
 from job_hunter.utils import profile_utils as profile
 from job_hunter.utils import store_utils as store
-from job_hunter.utils.location_utils import Location
+from job_hunter.utils.location_utils import countries, parse_location
 
 STATIC = Path(__file__).parent / "static"
 STATUSES = {"applied", "interesting", "not_interested"}
@@ -42,8 +42,8 @@ def index():
 # First-run setup
 
 class LocationInput(BaseModel):
-    city: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
-    country: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    city: str = ""
+    country: str
 
 
 class Setup(BaseModel):
@@ -54,12 +54,16 @@ class Setup(BaseModel):
 
 @app.get("/api/setup")
 def get_setup():
-    return {"missing": first_run.missing_setup(), "location": store.load_location()}
+    return {"missing": first_run.missing_setup(), "location": store.load_location(), "countries": sorted(countries().values())}
 
 
 @app.post("/api/setup")
 def save_setup(s: Setup):
-    first_run.save_setup(Location(**s.location.model_dump()) if s.location else None, s.experience, s.preferences)
+    try:
+        location = parse_location(s.location.city, s.location.country) if s.location else None
+    except ValueError as err:
+        raise HTTPException(422, str(err))
+    first_run.save_setup(location, s.experience, s.preferences)
     return get_setup()
 
 

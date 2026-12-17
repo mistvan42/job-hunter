@@ -180,7 +180,8 @@ function renderHeader() {
 // First-run setup
 const PREFERENCE_BOXES = [["Search", "Searches to try, e.g. LinkedIn: \"evaluation engineer\""], ["Must have", "e.g. Hands-on technical work"],
   ["Wants", "e.g. A team that does some research"], ["Avoids", "e.g. People management"]];
-const locationInputs = l => `<div class="row"><input type="text" id="city" placeholder="City (optional)" value="${esc(l?.city)}"> <input type="text" id="country" placeholder="Country" value="${esc(l?.country)}"></div>`;
+const locationInputs = l => `<div class="row"><input type="text" id="city" placeholder="City (optional)" value="${esc(l?.city)}"> <input type="text" id="country" list="countries" placeholder="Country" value="${esc(l?.country)}"></div>
+  <datalist id="countries">${S.setup.countries.map(c => `<option value="${esc(c)}">`).join("")}</datalist>`;
 const locationInput = () => ({ city: $("#city").value, country: $("#country").value });
 
 function renderSetup() {
