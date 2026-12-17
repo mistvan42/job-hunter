@@ -1,4 +1,4 @@
-"""What a new user still has to provide before the first run, and saving what they type in the setup view."""
+"""What a new user still has to provide before the first run, drafting it from their documents, and saving what they type."""
 import json
 import shutil
 import subprocess
@@ -37,6 +37,14 @@ def missing_setup() -> tuple[Missing, ...]:
         (store.PREFERENCES.exists(), Missing("preferences", "No preferences", "Say what you want next.")),
     )
     return tuple(item for done, item in checks if not done)
+
+
+async def draft_setup(documents: str) -> dict:
+    """What the setup view can fill in from the documents' text. Nothing is saved: the user edits it first."""
+    draft, _ = await agents.draft_setup(documents)
+    boxes = {"Search": "search", "Must have": "must_have", "Wants": "wants", "Avoids": "avoids"}
+    return {key: draft[key] for key in ("city", "country", "experience")} | {
+        "preferences": {section: draft[field] for section, field in boxes.items()}}
 
 
 def save_setup(location: Location | None, experience: str, preferences: dict[str, str]) -> None:

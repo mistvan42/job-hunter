@@ -19,7 +19,7 @@ guesses: never present a guess as a fact.
 | Pacing, retries, blocks, sign-in | `crawler.py` (the rules below), tested by `tests/test_crawler_safety.py` |
 | A site's URLs, parsers, block and sign-in checks | `utils/<site>_utils.py`; register a new one in `crawler.SITES`; each says which locations it serves |
 | How preferences are read and changed | `utils/profile_utils.py` |
-| What setup asks a new user for | `first_run.py` |
+| What setup asks a new user for, and drafting it from their documents | `first_run.py`, `utils/document_utils.py` |
 | Where data is stored | `utils/store_utils.py` |
 | Web API and web app | `server.py`, `static/index.html` |
 | Test pages | `private/fixtures/` (full), then `uv run python tests/trim_fixtures.py` |

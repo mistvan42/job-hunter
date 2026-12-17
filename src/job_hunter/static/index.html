@@ -43,6 +43,8 @@
   .chip.on .n { color: #c9ccd1; }
   input[type=search], input[type=text], textarea, select { font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; background: #fff; }
   textarea { width: 100%; resize: vertical; min-height: 38px; }
+  .dropzone { display: block; border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; cursor: pointer; }
+  .dropzone.over { border-color: var(--accent); background: var(--chip); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
   .job { display: grid; grid-template-columns: 54px 1fr; gap: 14px; }
   .fit { width: 54px; height: 54px; border-radius: 10px; display: grid; place-items: center; font-size: 22px; font-weight: 650; color: #fff; background: #9aa0a6; }
@@ -192,6 +194,7 @@ function renderSetup() {
   const form = ["location", "experience", "preferences"].some(need);
   $("#view-setup").innerHTML = missing.length ? `<h2>Before the first run</h2>
     ${["claude", "chrome"].map(need).filter(Boolean).map(m => `<div class="card"><b class="no">${esc(m.label)}</b><div>${esc(m.fix)}</div></div>`).join("")}
+    ${["experience", "preferences"].some(need) && !need("claude") ? documentCard() : ""}
     ${need("location") ? `<div class="card"><h4>Where are you looking?</h4>${locationInputs()}</div>` : ""}
     ${need("experience") ? `<div class="card"><h4>Your experience</h4><p class="muted">Facts about what you have done. The agents grade jobs against this and never change it.</p>
       <textarea id="experience" rows="10" placeholder="Example (made up):&#10;Alice, six years as a software engineer.&#10;Built the evaluation pipeline for a support chatbot.&#10;Python, PostgreSQL, Docker."></textarea></div>` : ""}
@@ -200,6 +203,49 @@ function renderSetup() {
     <div class="row">${form ? `<button class="btn primary" onclick="saveSetup()">Save</button>` : ""} <button class="btn" onclick="load('setup')">Check again</button></div>`
     : `<div class="card">All set. Press <b>Run</b> to start the first search. Signing in to the sites (left) is optional.</div>`;
 }
+
+// Filling the form from documents: the server drafts, the user edits and saves
+const documentCard = () => `<div class="card"><h4>Fill from your documents (optional)</h4>
+  <label class="dropzone" ondragover="this.classList.add('over')" ondragleave="this.classList.remove('over')"
+    ondrop="this.classList.remove('over'); draftFromFiles(event.dataTransfer.files)">
+    Drop your resume, cover letter or notes here, or click to choose. PDF or text files, several at once.
+    <input type="file" multiple hidden onchange="draftFromFiles(this.files); this.value=''"></label>
+  <p class="muted" id="draftStatus">Claude reads them and fills the fields below. Nothing is saved until you press Save.</p></div>`;
+
+const base64 = file => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result.split(",")[1] || "");
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(file);
+});
+
+async function draftFromFiles(fileList) {
+  const files = await Promise.all([...fileList].map(async f => ({ name: f.name, content: await base64(f) })));
+  if (!files.length) return;
+  await api("/api/setup/draft", { files });
+  $("#draftStatus").textContent = `Reading ${files.map(f => f.name).join(", ")}… about a minute. You can keep typing.`;
+  pollDraft();
+}
+
+async function pollDraft() {
+  const state = await api("/api/setup/draft");
+  if (state.status === "running") return setTimeout(pollDraft, 2000);
+  if (state.status === "done") fillSetup(state.draft);
+  if ($("#draftStatus")) $("#draftStatus").textContent = state.status === "done"
+    ? "Filled in what the documents say. Check and edit it, then press Save." : `That did not work: ${state.error}`;
+}
+
+// Never replaces what the user typed: an empty field is filled, a text box gets the suggestion below.
+function fillSetup(draft) {
+  if ($("#country") && !$("#country").value && !$("#city").value) { $("#city").value = draft.city; $("#country").value = draft.country; }
+  const append = (box, text) => { if (box && text) box.value = [box.value.trim(), text].filter(Boolean).join("\n"); };
+  append($("#experience"), draft.experience);
+  document.querySelectorAll("[data-section]").forEach(box => append(box, draft.preferences[box.dataset.section]));
+}
+
+// A file dropped beside the box must not make the browser leave the page and lose what was typed.
+// Cancelling these also is what allows the drop on the box itself.
+["dragover", "drop"].forEach(type => window.addEventListener(type, e => e.preventDefault()));
 
 async function saveSetup() {
   const preferences = Object.fromEntries([...document.querySelectorAll("[data-section]")].map(t => [t.dataset.section, t.value]));

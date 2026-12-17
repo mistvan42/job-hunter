@@ -7,11 +7,12 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import Base64Bytes, BaseModel, Field
 
 from job_hunter import crawler, first_run, runner
 from job_hunter.utils import profile_utils as profile
 from job_hunter.utils import store_utils as store
+from job_hunter.utils.document_utils import UnreadableDocument, combine_documents
 from job_hunter.utils.location_utils import countries, parse_location
 
 STATIC = Path(__file__).parent / "static"
@@ -20,6 +21,7 @@ STATUSES = {"applied", "interesting", "not_interested"}
 app = FastAPI(title="job-hunter")
 signins: dict[str, asyncio.Task] = {}  # sign-in windows, by site
 active: dict = {"run": None, "task": None, "busy": None}  # the one run that may be going, and a busy profiler call
+setup_drafts: dict[str, asyncio.Task] = {}  # "latest": the newest draft of the setup form, kept in memory only
 
 
 def run_active() -> runner.Run | None:
@@ -65,6 +67,42 @@ def save_setup(s: Setup):
         raise HTTPException(422, str(err))
     first_run.save_setup(location, s.experience, s.preferences)
     return get_setup()
+
+
+class Document(BaseModel):
+    name: str
+    content: Base64Bytes
+
+
+class Documents(BaseModel):
+    files: list[Document] = Field(min_length=1)
+
+
+@app.post("/api/setup/draft")
+async def start_setup_draft(d: Documents):
+    """Read the documents now, so a bad file is refused at once; the agent then drafts in the background."""
+    if (latest := setup_drafts.get("latest")) and not latest.done():
+        raise HTTPException(409, "the last documents are still being read")
+    if any(m.key == "claude" for m in first_run.missing_setup()):
+        raise HTTPException(409, "sign in to Claude first")
+    try:
+        text = combine_documents([(f.name, f.content) for f in d.files])
+    except UnreadableDocument as err:
+        raise HTTPException(422, str(err))
+    setup_drafts["latest"] = asyncio.create_task(first_run.draft_setup(text))
+    return {"status": "running"}
+
+
+@app.get("/api/setup/draft")
+async def get_setup_draft():
+    task = setup_drafts.get("latest")
+    if not task:
+        return {"status": "none"}
+    if not task.done():
+        return {"status": "running"}
+    if error := task.exception():
+        return {"status": "failed", "error": str(error)}
+    return {"status": "done", "draft": task.result()}
 
 
 def require_setup() -> None:
