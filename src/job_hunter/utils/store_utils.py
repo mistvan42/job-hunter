@@ -3,8 +3,11 @@ import json
 import os
 import re
 import unicodedata
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
+
+from job_hunter.utils.location_utils import Location
 
 ROOT = Path(os.environ.get("JOB_HUNTER_ROOT", Path(__file__).resolve().parents[3]))
 DATA = ROOT / "data"
@@ -22,6 +25,8 @@ PROFILE_LOG = DATA / "profile-log.md"
 PROFILE_EDITS = DATA / "profile-edits.json"  # the user's direct edits of the preferences, oldest first
 PREFERENCES = ROOT / "private" / "preferences.md"
 BASE = ROOT / "private" / "base.md"
+LOCATION = ROOT / "private" / "location.json"
+RENAMED_COMPANY_FIELDS = {"employees_hungary": "employees_local", "revenue_hungary_usd": "revenue_local_usd", "budapest_office_role": "local_office_role"}
 
 
 def now() -> str:
@@ -30,6 +35,20 @@ def now() -> str:
 
 def read_json(path: Path, default=None):
     return json.loads(path.read_text()) if path.exists() else default
+
+
+def write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def load_location() -> Location | None:
+    data = read_json(LOCATION)
+    return Location(**data) if data else None
+
+
+def save_location(location: Location) -> None:
+    write_json(LOCATION, asdict(location))
 
 
 def write_json(path: Path, data) -> None:
@@ -113,6 +132,16 @@ def save_company(company: dict) -> None:
 
 def load_companies() -> dict:
     return {p.stem: json.loads(p.read_text()) for p in sorted(COMPANIES.glob("*.json"))}
+
+
+def rename_old_company_fields() -> None:
+    """Records researched when the app knew only Hungary name their local figures after it."""
+    for company in load_companies().values():
+        if "employees_hungary" not in company["info"]:
+            continue
+        info = {RENAMED_COMPANY_FIELDS.get(k, k): v for k, v in company["info"].items()}
+        per = company["per_employee"]
+        save_company(company | {"info": info, "per_employee": {"group": per["group"], "local": per["hungary"]}, "country": "Hungary"})
 
 
 # Feedback (written only by the web app)

@@ -8,6 +8,7 @@ from playwright.async_api import TimeoutError as PlaywrightTimeout
 
 from job_hunter import crawler
 from job_hunter.utils import store_utils as store
+from job_hunter.utils.location_utils import Location
 
 
 class FakeResponse:
@@ -48,8 +49,11 @@ class FakePage:
         pass
 
 
+DUBLIN = Location(city="Dublin", country="Ireland")
+
+
 def make(site, script, max_jobs=10, headless=True):
-    c = crawler.Crawler(site, browser=None, max_jobs=max_jobs, run=1, headless=headless, log=lambda *_: None)
+    c = crawler.Crawler(site, browser=None, max_jobs=max_jobs, run=1, headless=headless, location=DUBLIN, log=lambda *_: None)
     page = FakePage(script)
 
     async def tab(signed_in):
@@ -308,12 +312,12 @@ class FakeBrowser:
 
 def test_guest_cookies_are_kept_between_runs():
     browser = FakeBrowser()
-    c = crawler.Crawler("linkedin", browser, 5, 1, headless=True, log=lambda *_: None)
+    c = crawler.Crawler("linkedin", browser, 5, 1, headless=True, location=DUBLIN, log=lambda *_: None)
     run(c.load("u"))
     guest = store.GUEST / "linkedin.json"
     assert browser.contexts[0].kwargs["storage_state"] is None and browser.contexts[0].saved == str(guest)
     guest.write_text("{}")
-    c2 = crawler.Crawler("linkedin", browser, 5, 2, headless=True, log=lambda *_: None)
+    c2 = crawler.Crawler("linkedin", browser, 5, 2, headless=True, location=DUBLIN, log=lambda *_: None)
     run(c2.load("u"))
     assert browser.contexts[1].kwargs["storage_state"] == str(guest)
 

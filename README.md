@@ -67,34 +67,24 @@ uv sync
 uv run playwright install --with-deps chrome
 ```
 
-### Make it yours
-
-1. **Your experience:** copy the made-up example and replace it with your own.
-   Facts only; the agents never change this file, and git ignores it.
-
-   ```bash
-   mkdir -p private && cp profile/alice.md private/base.md
-   ```
-
-2. **Your preferences:** what you want next. Start from the example, then edit
-   it in the file or in the app's Profile view. Git ignores it too.
-
-   ```bash
-   cp profile/alice_preferences.md private/preferences.md
-   ```
-
-3. **Your location:** searches are set up for Budapest and Hungary. To search
-   elsewhere, change the location in `src/job_hunter/utils/linkedin_utils.py`
-   and in the agent prompts.
-
 Then start the app and open <http://localhost:8766>:
 
 ```bash
 uv run job-hunter serve
 ```
 
-The server listens on all network interfaces and has no password, so run it
-only on a network you trust.
+The app shows what is still missing: a Claude sign-in or Chrome, where you are
+looking (city and country), your experience and what you want next. **Run** is
+enabled once that is done. What you type is saved under `private/`, which git
+ignores; [profile/](profile/) holds made-up examples.
+
+> [!NOTE]
+> Only Hungary has been tried against the real sites. Elsewhere LinkedIn is the
+> only source, its pages may not be fully read if they come in another language,
+> and company figures are likely thinner.
+
+The app has no password, so it listens on your own machine only.
+`--host 0.0.0.0` opens it to your network; do that only on a network you trust.
 
 ## Signing in (optional)
 
@@ -132,8 +122,8 @@ uv run pytest                      # offline tests
 ## Adding a source
 
 Write `src/job_hunter/utils/<site>_utils.py` with the same functions as the
-existing ones (URLs, parsers, block and sign-in checks) and register it in
-`crawler.SITES`. Some places still name the two sites (pacing and page limits,
+existing ones (URLs, parsers, block and sign-in checks) including which
+locations it serves, and register it in `crawler.SITES`. Some places still name the two sites (pacing and page limits,
 the scout's site help, the web app's labels), so add yours there too.
 
 ## More

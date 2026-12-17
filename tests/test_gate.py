@@ -7,12 +7,14 @@ import pytest
 from job_hunter import agents, crawler, runner
 from job_hunter.utils import profile_utils as profile
 from job_hunter.utils import store_utils as store
+from job_hunter.utils.location_utils import Location
 
 CONTEXT = "Must have: Python LLM work.\nAvoids: C++ networking."
 
 
 class FakeCrawler:
     site, mod, run, pages, opened, max_jobs, stopped = "profession", SimpleNamespace(PREFIX="ph"), 5, 3, 3, 25, None
+    location = Location(city="Budapest", country="Hungary")
 
     async def open_job(self, job_id, source, saved=False):
         title = "NVIDIA C++ networking" if job_id == "ph-1" else "LLM Engineer"

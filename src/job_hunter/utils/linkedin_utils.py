@@ -2,6 +2,7 @@
 import re
 from urllib.parse import urlencode
 
+from job_hunter.utils.location_utils import Location
 from job_hunter.utils.parsing_utils import html_to_text, soup, text
 
 SITE = "linkedin"
@@ -16,7 +17,16 @@ SIGNED_RENDER_MS = 6000  # same for the signed-in search and job pages
 SEARCH_DAYS = 90  # how far back a search looks: a relevant older posting matters more than only fresh ones
 
 
-def search_url(keywords: str, location: str = "Budapest, Hungary", remote: bool = False) -> str:
+def serves(location: Location) -> bool:
+    return True
+
+
+def search_params(location: Location) -> dict:
+    """What `search_url` takes from the user's location, apart from the scout's own query."""
+    return {"location": location.label}
+
+
+def search_url(keywords: str, location: str, remote: bool = False) -> str:
     """Page 1 holds 60 cards. The rest load 10 at a time from a guest API that is no page a person opens, so we stop here."""
     params = {"keywords": keywords, "location": location, "f_TPR": f"r{SEARCH_DAYS * 86400}"}
     if remote:

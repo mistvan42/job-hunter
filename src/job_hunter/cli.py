@@ -2,27 +2,42 @@
 import argparse
 import asyncio
 
-from job_hunter import crawler, runner
+from job_hunter import crawler, first_run, runner
 from job_hunter.utils import store_utils as store
 
 PORT = 8766
+HOST = "127.0.0.1"  # the app has no password: only this machine, unless asked
+
+
+def print_missing_setup() -> bool:
+    for item in (missing := first_run.missing_setup()):
+        print(f"setup: {item.label.lower()}: {item.fix}")
+    return bool(missing)
+
+
+def require_setup() -> None:
+    if print_missing_setup():
+        print("Finish the setup in the web app: job-hunter serve")
+        raise SystemExit(1)
 
 
 def serve(args) -> None:
     import uvicorn
-    uvicorn.run("job_hunter.server:app", host="0.0.0.0", port=args.port)  # 0.0.0.0: reachable from Windows too
+    uvicorn.run("job_hunter.server:app", host=args.host, port=args.port)
 
 
 def run(args) -> None:
-    sites = args.site or list(crawler.SITES)
+    require_setup()
+    sites = args.site or crawler.sites_for(store.load_location())
     pages = {s: args.pages for s in sites} if args.pages else None
     state = asyncio.run(runner.Run(mode="current", headless=args.headless, sites=sites, pages=pages).execute())
     print(state["summary"])
 
 
 def companies(args) -> None:
+    require_setup()
     jobs = [j for j in store.load_jobs() if not j.get("duplicate_of")]
-    cost = asyncio.run(runner.research_companies(jobs, limit=args.limit, days=args.days))
+    cost = asyncio.run(runner.research_companies(jobs, store.load_location(), limit=args.limit, days=args.days))
     print(f"{len(store.load_companies())} companies on file; this call cost ${cost:.2f}")
 
 
@@ -32,11 +47,12 @@ def login(args) -> None:
 
 
 def status(args) -> None:
+    print_missing_setup()
     jobs, feedback = store.load_jobs(), store.load_feedback()
     graded = [j for j in jobs if j.get("grade")]
     print(f"jobs: {len(jobs)} ({sum(bool(j.get('duplicate_of')) for j in jobs)} duplicates), graded {len(graded)}, feedback {len(feedback)}, "
           f"companies researched {len(store.load_companies())}")
-    for site in crawler.SITES:
+    for site in crawler.sites_for(store.load_location()):
         state = crawler.site_state(site)
         print(f"{site}: session {'yes' if crawler.has_session(site) else 'no'}, pages today {crawler.pages_today(site)}"
               + (f", PAUSED until {crawler.blocked_until(site)} ({state.get('reason')})" if crawler.blocked_until(site) else "")
@@ -52,6 +68,7 @@ def main() -> None:
     sub = parser.add_subparsers(required=True)
     p = sub.add_parser("serve", help="web app on http://localhost:8766")
     p.add_argument("--port", type=int, default=PORT)
+    p.add_argument("--host", default=HOST, help="0.0.0.0 to reach it from other machines")
     p.set_defaults(func=serve)
     p = sub.add_parser("run", help="one run with the current profile (the web app's Run button can review first)")
     p.add_argument("--site", action="append", choices=list(crawler.SITES), help="only this site (repeatable)")
@@ -68,6 +85,7 @@ def main() -> None:
     p.set_defaults(func=login)
     sub.add_parser("status", help="jobs, sites, open proposal, last run").set_defaults(func=status)
     args = parser.parse_args()
+    store.rename_old_company_fields()
     args.func(args)
 
 
