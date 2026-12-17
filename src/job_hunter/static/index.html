@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job hunt</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><rect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%232f5fd0%22/></svg>">
+<style>
+  :root { --bg: #f6f5f2; --card: #fff; --ink: #1f2328; --muted: #6a6f76; --line: #e3e1dc; --accent: #2f5fd0;
+          --good: #1f7a4d; --bad: #b3261e; --warn: #9a6700; --chip: #efede8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--ink); color: #fff; display: flex; align-items: center; gap: 18px; padding: 10px 20px; }
+  header h1 { font-size: 17px; margin: 0 8px 0 0; letter-spacing: .2px; }
+  nav button { background: none; border: 0; color: #c9ccd1; font: inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  nav button.on { color: #fff; background: #3a3f46; }
+  .spacer { flex: 1; }
+  .pill { font-size: 13px; padding: 3px 10px; border-radius: 99px; background: #3a3f46; color: #e6e8eb; }
+  .pill.live { background: #2f5fd0; }
+  .pill.wait { background: #9a6700; }
+  #layout { display: flex; align-items: flex-start; }
+  main { flex: 1; min-width: 0; max-width: 1140px; margin: 0 auto; padding: 18px 24px 60px; }
+  aside { width: 280px; flex: none; position: sticky; top: 52px; height: calc(100vh - 52px); overflow-y: auto; padding: 16px 14px; background: #ebe9e4; border-right: 1px solid var(--line); box-shadow: 2px 0 6px #0000000d; }
+  aside h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  aside .card { margin-bottom: 10px; padding: 10px 12px; font-size: 13.5px; }
+  aside .name { font-weight: 600; font-size: 15px; }
+  aside .sub { margin: 3px 0; }
+  aside label { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+  @media (max-width: 860px) { #layout { flex-direction: column; } aside { position: static; width: 100%; height: auto; border-right: 0; border-bottom: 1px solid var(--line); box-shadow: none; } }
+  button.btn { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+  button.btn:hover { border-color: #b9b6ae; }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.btn.small { font-size: 13px; padding: 3px 9px; }
+  button.btn:disabled { opacity: .5; cursor: default; }
+  button.btn.sel-applied { background: var(--good); border-color: var(--good); color: #fff; }
+  button.btn.sel-interesting { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.btn.sel-not_interested { background: #5b5f66; border-color: #5b5f66; color: #fff; }
+  .banner { background: #fff4d6; border: 1px solid #f0d58a; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 99px; padding: 4px 12px; font-size: 14px; cursor: pointer; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .chip .n { color: var(--muted); margin-left: 4px; }
+  .chip.on .n { color: #c9ccd1; }
+  input[type=search], input[type=text], textarea, select { font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; background: #fff; }
+  textarea { width: 100%; resize: vertical; min-height: 38px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+  .job { display: grid; grid-template-columns: 54px 1fr; gap: 14px; }
+  .fit { width: 54px; height: 54px; border-radius: 10px; display: grid; place-items: center; font-size: 22px; font-weight: 650; color: #fff; background: #9aa0a6; }
+  .fit small { display: block; font-size: 10px; font-weight: 500; margin-top: -6px; opacity: .85; }
+  .job h3 { margin: 0; font-size: 16px; }
+  .job h3 a { color: inherit; text-decoration: none; }
+  .job h3 a:hover { text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 13.5px; margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 5px; background: var(--chip); color: #3d4248; margin-right: 4px; }
+  .tag.saved { background: #e3f1e9; color: var(--good); }
+  .tag.wild { background: #f3e8ff; color: #6b3fa0; }
+  .why { margin: 6px 0; }
+  .sub { font-size: 13.5px; color: #3d4248; margin: 3px 0; }
+  .sub b { color: var(--muted); font-weight: 500; }
+  details summary { cursor: pointer; color: var(--accent); font-size: 13.5px; margin-top: 6px; }
+  .desc { white-space: pre-wrap; font-size: 13.5px; background: #fafaf8; border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 6px; max-height: 420px; overflow: auto; }
+  .fb { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .fb input[type=text] { flex: 1; min-width: 220px; }
+  .muted { color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } .job { grid-template-columns: 44px 1fr; } .fit { width: 44px; height: 44px; font-size: 18px; } }
+  h2 { font-size: 18px; margin: 4px 0 12px; }
+  h4 { margin: 12px 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  ul.prefs { margin: 0; padding-left: 0; list-style: none; }
+  ul.prefs li { padding: 5px 0; border-bottom: 1px solid #f0eee9; }
+  .pid { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); margin-right: 6px; }
+  .src { font-size: 12px; color: var(--muted); }
+  .entry { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .entry.accept { border-color: #9fd3b6; background: #f4fbf7; }
+  .entry.reject { border-color: #e7b1ad; background: #fdf5f4; }
+  .op { font-size: 12px; font-weight: 600; text-transform: uppercase; padding: 1px 7px; border-radius: 5px; margin-right: 6px; }
+  .op.add { background: #e3f1e9; color: var(--good); } .op.drop { background: #fbe4e2; color: var(--bad); }
+  .op.rephrase, .op.merge { background: #e6edfb; color: var(--accent); }
+  .before { color: var(--bad); text-decoration: line-through; }
+  .after { color: var(--good); }
+  .reply { font-size: 13px; background: #f6f5f2; border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .log { font: 12.5px/1.5 ui-monospace, monospace; background: #1f2328; color: #d9dde2; border-radius: 8px; padding: 10px 12px; max-height: 380px; overflow: auto; white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .blocked { background: var(--bad); color: #fff; border-radius: 7px; padding: 7px 9px; } .blocked b { color: inherit; font-weight: 700; }
+  .ok { color: var(--good); } .no { color: var(--bad); } .warn { color: var(--warn); }
+  .empty { text-align: center; padding: 40px; color: var(--muted); }
+  .co { font-size: 13.5px; background: #fafaf8; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 6px; }
+  .co-top { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; margin-bottom: 8px; }
+  .co table { margin: 6px 0 8px; } .co td, .co th { padding: 4px 8px; } .co th { color: var(--muted); font-weight: 500; }
+  .co .intro { margin: 8px 0 6px; line-height: 1.5; }
+  .co blockquote { margin: 4px 0 4px 2px; padding-left: 10px; border-left: 3px solid var(--line); font-style: italic; }
+  .co dl { display: grid; grid-template-columns: 130px 1fr; gap: 4px 12px; margin: 6px 0; } .co dt { color: var(--muted); } .co dd { margin: 0; }
+  .spark { text-align: right; font-size: 12.5px; color: var(--muted); }
+  .co a { color: var(--accent); }
+  dialog { border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; width: 460px; }
+  dialog::backdrop { background: #0006; }
+  dialog label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  dialog input[type=number] { width: 72px; font: inherit; padding: 4px 6px; }
+  dialog label .btn { margin-left: auto; }
+  dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 16px 0 0; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Job hunt</h1>
+  <nav>
+    <button data-view="jobs" class="on">Jobs</button>
+    <button data-view="profile">Profile</button>
+    <button data-view="runs">Runs</button>
+  </nav>
+  <span class="spacer"></span>
+  <span id="runPill" class="pill">idle</span>
+  <button class="btn primary" id="runBtn" title="Update the profile from your feedback first (you review the changes), then search">Run</button>
+  <button class="btn" id="stopBtn" hidden>Stop run</button>
+  <button class="btn" id="runCurrentBtn" title="Search and grade with the current profile; no profile changes">Run with current profile</button>
+</header>
+<div id="layout">
+<aside id="sitesPane"></aside>
+<main>
+  <div id="banner"></div>
+  <section id="view-jobs"></section>
+  <section id="view-profile" hidden></section>
+  <section id="view-runs" hidden></section>
+</main>
+</div>
+<dialog id="optionsDlg"><form method="dialog" id="optionsForm"></form></dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+const S = { view: "jobs", filter: "review", q: "", sort: "fit", jobs: [], companies: {}, profile: null, proposals: [], runs: [], current: null, sites: {}, lastStatus: null, editing: null, settings: null };
+const STATUS = { applied: "Applied", interesting: "Interesting", not_interested: "Not interested" };
+const FILTERS = [["review", "To review"], ["interesting", "Interesting"], ["applied", "Applied"], ["not_interested", "Not interested"], ["screened", "Screened out"], ["all", "All"]];
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ago = iso => { if (!iso) return ""; const d = (Date.now() - new Date(iso)) / 864e5; return d < 1 ? "today" : d < 2 ? "yesterday" : `${Math.round(d)} days ago`; };
+const time = iso => iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
+
+async function api(path, body, method) {
+  const r = await fetch(path, { method: method || (body === undefined ? "GET" : "POST"), headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); toast(e.detail || `Error ${r.status}`); throw new Error(e.detail || r.status); }
+  return r.json();
+}
+
+async function load(...what) {
+  what = what.length ? what : ["jobs", "companies", "profile", "proposals", "runs", "current", "sites", "settings"];
+  const get = { jobs: "/api/jobs", companies: "/api/companies", profile: "/api/profile", proposals: "/api/proposals", runs: "/api/runs", current: "/api/runs/current", sites: "/api/sites", settings: "/api/run-settings" };
+  await Promise.all(what.map(async k => S[k] = await api(get[k])));
+  render();
+}
+
+// Header, banner
+function renderHeader() {
+  const c = S.current || {}, run = c.run, live = c.active;
+  const pill = $("#runPill");
+  pill.className = "pill" + (live ? (run.status === "awaiting_review" ? " wait" : " live") : "");
+  pill.textContent = live ? `run ${run.n}: ${run.status.replace("_", " ")}` : c.busy ? c.busy : run ? `last run ${run.n}: ${run.status}` : "no runs yet";
+  $("#runBtn").disabled = $("#runCurrentBtn").disabled = !!live;
+  const open = S.proposals.find(p => p.status === "open");
+  $("#stopBtn").hidden = !live;
+  let html = "";
+  if (live && run.status === "awaiting_review")
+    html = `<div class="banner"><span>Run ${run.n} is waiting for your review of <b>proposal ${run.proposal}</b> before it searches.</span>
+      <button class="btn small" onclick="show('profile')">Review it</button>
+      <button class="btn small" onclick="continueRun()">Continue without changing the profile</button></div>`;
+  else if (open && S.view !== "profile")
+    html = `<div class="banner"><span>Proposal ${open.n} has ${open.entries.length} profile changes waiting for your review.</span><button class="btn small" onclick="show('profile')">Review</button></div>`;
+  $("#banner").innerHTML = html;
+}
+
+// Jobs
+function fitColor(f) { return f >= 8 ? "#1f7a4d" : f >= 6 ? "#2f5fd0" : f >= 4 ? "#9a6700" : "#8a8f96"; }
+function inFilter(j) {
+  const st = j.feedback?.status, dropped = j.screen?.keep === false;  // dropped by the gate: shown only under "Screened out" until you react
+  return S.filter === "all" || (S.filter === "review" ? !st && !j.closed && !dropped : S.filter === "screened" ? dropped && !st : st === S.filter);
+}
+
+function renderJobs() {
+  const counts = Object.fromEntries(FILTERS.map(([k]) => [k, 0]));
+  S.jobs.forEach(j => FILTERS.forEach(([k]) => { const save = S.filter; S.filter = k; if (inFilter(j)) counts[k]++; S.filter = save; }));
+  const q = S.q.toLowerCase();
+  let jobs = S.jobs.filter(inFilter).filter(j => !q || [j.title, j.company, j.location, j.grade?.why].join(" ").toLowerCase().includes(q));
+  jobs.sort(S.sort === "fit" ? (a, b) => (b.grade?.fit ?? -1) - (a.grade?.fit ?? -1) || (b.found || "").localeCompare(a.found || "")
+                             : (a, b) => (b.found || "").localeCompare(a.found || "") || (b.grade?.fit ?? -1) - (a.grade?.fit ?? -1));
+  $("#view-jobs").innerHTML = `
+    <div class="toolbar">
+      ${FILTERS.map(([k, label]) => `<span class="chip ${S.filter === k ? "on" : ""}" onclick="setFilter('${k}')">${label}<span class="n">${counts[k]}</span></span>`).join("")}
+      <span class="spacer" style="flex:1"></span>
+      <input type="search" placeholder="Search title, company…" value="${esc(S.q)}" oninput="S.q=this.value; renderJobs()">
+      <select onchange="S.sort=this.value; renderJobs()"><option value="fit" ${S.sort === "fit" ? "selected" : ""}>Best fit</option><option value="new" ${S.sort === "new" ? "selected" : ""}>Newest</option></select>
+    </div>
+    ${jobs.length ? jobs.map(jobCard).join("") : `<div class="empty">${S.jobs.length ? "Nothing here." : "No jobs yet. Press <b>Run</b> to start the first hunt."}</div>`}`;
+  if (S.view === "jobs") { const el = document.getElementById(location.hash.slice(1)); if (el && !S._scrolled) { el.scrollIntoView(); S._scrolled = true; } }
+}
+
+function jobCard(j) {
+  const g = j.grade, f = j.feedback || {};
+  const site = j.site === "linkedin" ? "LinkedIn" : "Profession.hu";
+  const facts = [j.company, j.location, j.salary, j.seniority, j.posted ? `posted ${ago(j.posted)}` : j.posted_ago ? `posted ${j.posted_ago}` : "", j.applicants].filter(Boolean).map(esc).join(" · ");
+  return `<div class="card job" id="${esc(j.id)}">
+    <div class="fit" style="background:${g ? fitColor(g.fit) : "#c4c7cc"}" title="Predicted fit (1-10)">${g ? g.fit : "–"}<small>${g ? "fit" : "new"}</small></div>
+    <div>
+      <h3><a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.title)}</a></h3>
+      <div class="meta">${facts}</div>
+      <div>
+        <span class="tag">${site}</span>
+        ${j.saved_on_platform ? `<span class="tag saved">you saved it on ${site}</span>` : ""}
+        ${g?.wildcard ? `<span class="tag wild" title="Unlike your usual picks: your reaction teaches the grader">wildcard</span>` : ""}
+        ${g ? `<span class="tag">research: ${esc(g.research)}</span><span class="tag">${esc(g.remote)}</span>` : ""}
+        ${j.closed ? `<span class="tag">closed</span>` : ""}
+        ${j.screen?.keep === false ? `<span class="tag" title="Dropped by the gate before grading">screened out: ${esc(j.screen.reason)}</span>` : ""}
+        <span class="tag" title="first seen">found ${esc(j.found)}</span>
+      </div>
+      ${g ? `<div class="why">${esc(g.why)}</div>
+        ${g.risks ? `<div class="sub"><b>Risks:</b> ${esc(g.risks)}</div>` : ""}
+        ${g.unknown ? `<div class="sub"><b>Unknown:</b> ${esc(g.unknown)}</div>` : ""}` : `<div class="why muted">${j.screen?.keep === false ? "Screened out, not graded." : "Not graded yet."}</div>`}
+      ${companyPanel(j)}
+      <details><summary>Job description</summary><div class="desc">${esc(j.description)}</div></details>
+      <div class="fb">
+        ${Object.entries(STATUS).map(([k, label]) => `<button class="btn small ${f.status === k ? "sel-" + k : ""}" onclick="setStatus('${j.id}','${k}')">${label}</button>`).join("")}
+        <input type="text" id="reason-${esc(j.id)}" placeholder="Why? (the profiler learns from this)" value="${esc(f.reason)}" onkeydown="if(event.key==='Enter') saveReason('${j.id}')" onblur="saveReason('${j.id}')">
+        <select id="score-${esc(j.id)}" title="Your own fit score (optional): measures the grader" onchange="saveReason('${j.id}')">
+          <option value="">your score</option>${[...Array(10)].map((_, i) => `<option ${f.score === 10 - i ? "selected" : ""}>${10 - i}</option>`).join("")}
+        </select>
+        ${f.status ? `<button class="btn small" title="Remove your feedback" onclick="setStatus('${j.id}', null)">Clear</button>` : ""}
+      </div>
+    </div></div>`;
+}
+
+// Company panel: web research on the employer, shared by all its jobs (data/companies/<key>.json)
+const money = v => v >= 1e9 ? `$${(v / 1e9).toFixed(1)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v / 1e3)}k`;
+const link = (src, text) => /^https?:/.test(src || "") ? `<a href="${esc(src)}" target="_blank" rel="noopener">${text}</a>` : text;
+function fig(f, fmt) {
+  if (!f || f.value == null) return `<span class="muted">unknown</span>`;
+  return `${fmt(f.value)} <span class="src">${link(f.source, esc([f.year, f.basis].filter(Boolean).join(", ")))}</span>`;
+}
+function perEmp(p) {
+  return p ? `<b>${money(p.value)}</b> <span class="src">${esc([p.year, p.basis, p.note].filter(Boolean).join(", "))}</span>` : `<span class="muted">unknown</span>`;
+}
+function spark(st) {
+  if (!st) return "";
+  if (st.error) return `<div class="spark">No share price for ${esc(st.ticker)}</div>`;
+  const ys = st.points.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), w = 220, h = 50;
+  const pts = ys.map((y, i) => `${(i / (ys.length - 1) * w).toFixed(1)},${(h - 3 - (y - lo) / (hi - lo || 1) * (h - 6)).toFixed(1)}`).join(" ");
+  const color = st.change >= 0 ? "var(--good)" : "var(--bad)", last = ys[ys.length - 1];
+  return `<div class="spark" title="Weekly closes ${esc(st.points[0][0])} to ${esc(st.points[st.points.length - 1][0])}, Yahoo Finance">
+    <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="share price, one year"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <div><b style="color:${color}">${st.change >= 0 ? "+" : ""}${(st.change * 100).toFixed(0)}%</b> in a year · ${esc(st.ticker)} ${esc(st.currency)} ${last.toLocaleString()}${st.low != null ? ` · 52w ${st.low.toLocaleString()}–${st.high.toLocaleString()}` : ""}</div></div>`;
+}
+function companyPanel(j) {
+  const c = S.companies[j.company_key];
+  if (!c) return `<details><summary>Company</summary><div class="co muted">Not researched yet: the next run does it (or <code>job-hunter companies</code>).</div></details>`;
+  const i = c.info, pe = c.per_employee || {}, n = v => Math.round(v).toLocaleString();
+  const funding = [i.funding_total_usd?.value != null ? `${money(i.funding_total_usd.value)} raised` : "", i.last_round,
+                   i.valuation_usd?.value != null ? `valued ${money(i.valuation_usd.value)}` : ""].filter(Boolean).join(" · ");
+  const facts = [["Hungarian office", i.budapest_office_role], ["AI / research", i.ai_research_signal], ["Headcount trend", i.headcount_trend],
+    ["Profitable", i.profitable], ["Funding", funding], ["Layoffs", i.recent_layoffs],
+    ["Glassdoor", i.glassdoor_rating?.value != null ? `${i.glassdoor_rating.value} / 5 (${i.glassdoor_rating.year || "?"})` : ""],
+    ["Offices in", (i.countries_with_offices || []).join(", ")], ["Hungarian entity", i.local_entity]].filter(([, v]) => v);
+  return `<details><summary>Company: ${esc(i.summary)}</summary><div class="co">
+    <div class="co-top"><div>
+        <div style="font-weight:600">${link(i.website, esc(i.resolved_name))}</div>
+        <div style="margin-top:4px">${[i.ownership, i.hq_country, i.founded && `founded ${i.founded}`, i.industry, i.parent_group && `part of ${i.parent_group}`].filter(Boolean).map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+      </div>${spark(c.stock)}</div>
+    <table><tr><th></th><th>Group</th><th title="The Hungarian company's filed accounts. For a foreign-owned office this mostly reflects what the group pays it (costs plus a margin), not the group's productivity.">Hungarian entity ⓘ</th></tr>
+      <tr><td>Revenue / employee</td><td>${perEmp(pe.group)}</td><td>${perEmp(pe.hungary)}</td></tr>
+      <tr><td>Revenue</td><td>${fig(i.revenue_global_usd, money)}</td><td>${fig(i.revenue_hungary_usd, money)}</td></tr>
+      <tr><td>Employees</td><td>${fig(i.employees_global, n)}</td><td>${fig(i.employees_hungary, n)}</td></tr></table>
+    ${i.introduction ? `<p class="intro">${esc(i.introduction)}</p>` : ""}
+    ${(i.quotes || []).map(q => `<blockquote>“${esc(q.text)}” <span class="src">${link(q.source, "source")}</span></blockquote>`).join("")}
+    <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+    ${i.notes ? `<details><summary>Research notes</summary><div class="sub" style="white-space:pre-wrap">${esc(i.notes)}</div></details>` : ""}
+    <div class="src" style="margin-top:6px">Researched ${esc(ago(c.researched))} by an agent with web search ($${(c.cost_usd || 0).toFixed(2)}). Basis: official = annual report, registry = filed accounts, press = news, estimate = third-party guess. Click a basis to open its source.</div>
+  </div></details>`;
+}
+
+function setFilter(k) { S.filter = k; renderJobs(); }
+
+async function sendFeedback(id, status) {
+  const reason = document.getElementById("reason-" + id)?.value || "";
+  const score = document.getElementById("score-" + id)?.value;
+  const res = await api("/api/feedback", { job_id: id, status, reason, score: score ? +score : null });
+  const job = S.jobs.find(j => j.id === id); job.feedback = res;
+  return job;
+}
+async function setStatus(id, status) {
+  const job = S.jobs.find(j => j.id === id);
+  if (status && job.feedback?.status === status) return;
+  await sendFeedback(id, status);
+  toast(status ? `Marked ${STATUS[status].toLowerCase()}` : "Feedback removed");
+  await load("profile"); renderJobs();
+}
+async function saveReason(id) {
+  const job = S.jobs.find(j => j.id === id), f = job.feedback;
+  const reason = document.getElementById("reason-" + id).value.trim(), score = document.getElementById("score-" + id).value;
+  if (!f) { if (reason || score) toast("Pick Applied, Interesting or Not interested to save"); return; }
+  if (reason === (f.reason || "") && (score ? +score : null) === (f.score ?? null)) return;
+  await sendFeedback(id, f.status); toast("Saved");
+}
+
+// Profile and proposals
+function renderProfile() {
+  const p = S.profile, open = S.proposals.find(x => x.status === "open"), done = S.proposals.filter(x => x.status !== "open");
+  const busy = S.current?.busy;
+  $("#view-profile").innerHTML = `<div class="grid2">
+    <div>
+      <h2>Your preferences <span class="muted" style="font-size:13px;font-weight:400">version ${p.version}</span></h2>
+      <div class="card">
+        ${Object.entries(p.sections).map(([name, items]) => `<h4>${esc(name)} <a href="#" class="src" onclick="editing('add:${esc(name)}');return false">+ add</a></h4>
+          ${items.length || S.editing === "add:" + name ? `<ul class="prefs">${items.map(i => S.editing === i.id ? editBox(i.id, i.text) : `<li><span class="pid">${i.id}</span>${esc(i.text)}${i.sources.length ? ` <span class="src">(from ${i.sources.map(srcLink).join(", ")})</span>` : ""}
+            <a href="#" class="src" onclick="editing('${i.id}');return false">edit</a> <a href="#" class="src" onclick="dropInsight('${i.id}');return false">remove</a></li>`).join("")}
+            ${S.editing === "add:" + name ? editBox("add:" + name, "") : ""}</ul>` : `<div class="muted" style="font-size:13.5px">—</div>`}`).join("")}
+        <p class="muted" style="font-size:12.5px;margin-top:14px">Your experience (the fixed base) is in <code>private/base.md</code>; agents never change it. You can edit, add or remove preferences here at any time; the next run re-grades jobs with the new version. The profiler's proposals still wait for your review.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Proposed changes</h2>
+      ${open ? proposalCard(open, busy) : `<div class="card"><p class="muted" style="margin-top:0">No proposal waiting.</p>
+        ${p.needs_proposal ? `<button class="btn" ${busy ? "disabled" : ""} onclick="newProposal(this)">${busy ? esc(busy) + "…" : "Update the profile from my feedback now"}</button>` : `<span class="muted" style="font-size:13.5px">Give feedback on some jobs; the next Run (or this page) turns it into a proposal.</span>`}</div>`}
+      ${done.length ? `<h4>Proposal history</h4>${done.map(oldProposal).join("")}` : ""}
+    </div></div>`;
+}
+
+function editBox(key, text) {
+  return `<li><textarea id="editText" rows="4" style="width:100%;box-sizing:border-box;font:inherit">${esc(text)}</textarea>
+    <div class="row"><button class="btn small primary" onclick="saveInsight('${key}')">Save</button> <button class="btn small" onclick="editing(null)">Cancel</button></div></li>`;
+}
+function editing(key) { S.editing = key; renderProfile(); $("#editText")?.focus(); }
+async function editProfile(body) { S.profile = await api("/api/profile/edit", body); S.editing = null; toast(`Preferences version ${S.profile.version}`); renderProfile(); }
+function saveInsight(key) {
+  const text = $("#editText").value;
+  return editProfile(key.startsWith("add:") ? { op: "add", section: key.slice(4), text } : { op: "rephrase", target: key, text });
+}
+function dropInsight(id) { if (confirm(`Remove ${id}?`)) return editProfile({ op: "drop", target: id }); }
+
+function srcLink(s) { return /^(li|ph)-/.test(s) ? `<a href="#${esc(s)}" onclick="show('jobs'); setTimeout(()=>document.getElementById('${esc(s)}')?.scrollIntoView(),50)">${esc(s)}</a>` : esc(s); }
+
+function proposalCard(p, busy) {
+  const review = p.review || {};
+  const counts = { accept: 0, reject: 0, pending: 0 }, commented = p.entries.filter(e => review[e.id]?.comment && review[e.id]?.decision !== "reject").length;
+  p.entries.forEach(e => counts[review[e.id]?.decision || "pending"]++);
+  return `<div class="card">
+    <div style="font-weight:600">Proposal ${p.n}${p.seed ? " — first profile from your experience" : ""}</div>
+    <p style="margin:6px 0 12px">${esc(p.summary)}</p>
+    ${p.entries.map(e => entry(p, e, review[e.id] || {})).join("")}
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" onclick="applyProposal(${p.n})" title="Write the accepted changes into your preferences">Apply ${counts.accept} accepted</button>
+      <button class="btn" ${!commented || busy ? "disabled" : ""} onclick="revise(${p.n}, this)" title="The profiler answers your comments with revised entries">${busy ? esc(busy) + "…" : `Send ${commented} comment${commented === 1 ? "" : "s"} to the profiler`}</button>
+      <button class="btn" onclick="dismiss(${p.n})">Dismiss all</button>
+    </div>
+    <div class="muted" style="font-size:12.5px;margin-top:6px">${counts.pending} not decided yet: on Apply they are skipped (kept in the log).</div>
+  </div>`;
+}
+
+function entry(p, e, r) {
+  const d = r.decision || "pending";
+  return `<div class="entry ${d}">
+    <div><span class="op ${e.op}">${e.op}</span>${e.targets?.length ? `<span class="pid">${e.targets.join(", ")}</span>` : e.section ? `<span class="pid">→ ${esc(e.section)}</span>` : ""}${e.withdrawn ? ` <span class="tag">profiler withdrew it</span>` : ""}</div>
+    ${(e.before || []).map(b => `<div class="before">${esc(b)}</div>`).join("")}
+    ${e.after ? `<div class="after">${esc(e.after)}</div>` : ""}
+    <div class="sub" style="margin-top:4px"><b>Why:</b> ${esc(e.why)}${e.sources?.length ? ` <span class="src">(from ${e.sources.map(srcLink).join(", ")})</span>` : ""}</div>
+    ${(e.history || []).map(h => `<div class="reply"><b>You:</b> ${esc(h.comment)}<br><b>Profiler:</b> ${esc(h.reply)}<br><span class="muted">before: ${esc(h.after || "(drop)")}</span></div>`).join("")}
+    <div class="row">
+      <button class="btn small ${d === "accept" ? "sel-applied" : ""}" onclick="decide(${p.n},'${e.id}','accept')">Accept</button>
+      <button class="btn small ${d === "reject" ? "sel-not_interested" : ""}" onclick="decide(${p.n},'${e.id}','reject')">Reject</button>
+      ${d !== "pending" ? `<button class="btn small" onclick="decide(${p.n},'${e.id}','pending')">Undecide</button>` : ""}
+    </div>
+    <textarea placeholder="Comment: a reason for rejecting, or ask for a change (“only for startups”) and send it to the profiler" onblur="comment(${p.n},'${e.id}',this.value)">${esc(r.comment)}</textarea>
+  </div>`;
+}
+
+function oldProposal(p) {
+  const review = p.review || {};
+  return `<details class="card" style="padding:10px 14px"><summary style="margin:0;color:var(--ink)">Proposal ${p.n} — ${esc(p.status.replace("_", " "))} ${esc(time(p.applied || p.dismissed || p.created))}</summary>
+    <p style="font-size:13.5px">${esc(p.summary)}</p>
+    ${p.entries.map(e => `<div class="sub"><span class="op ${e.op}">${e.op}</span> ${esc(e.after || (e.before || []).join(" / "))} — <i>${esc(review[e.id]?.decision || "skipped")}</i>${review[e.id]?.comment ? ` (“${esc(review[e.id].comment)}”)` : ""}</div>`).join("")}
+  </details>`;
+}
+
+async function decide(n, id, decision) { const r = await api(`/api/proposals/${n}/review`, { entry_id: id, decision }); S.proposals.find(p => p.n === n).review = r; renderProfile(); }
+async function comment(n, id, text) {
+  const p = S.proposals.find(p => p.n === n); if ((p.review?.[id]?.comment || "") === text.trim()) return;
+  p.review = await api(`/api/proposals/${n}/review`, { entry_id: id, comment: text }); renderProfile();
+}
+async function revise(n, btn) { btn.disabled = true; btn.textContent = "The profiler is thinking (up to a minute)…"; await api(`/api/proposals/${n}/revise`, {}).finally(() => load("proposals", "current")); toast("Revised entries are in"); }
+async function applyProposal(n) { const r = await api(`/api/proposals/${n}/apply`, {}); toast(`Applied: preferences version ${r.version}`); await load(); }
+async function dismiss(n) { if (!confirm("Dismiss every change in this proposal?")) return; await api(`/api/proposals/${n}/dismiss`, {}); await load(); }
+async function newProposal(btn) { btn.disabled = true; btn.textContent = "The profiler is reading your feedback (up to a minute)…"; await api("/api/proposals", {}).finally(() => load()); }
+
+// Runs and sites
+const pct = x => Math.round(x * 100) + "%";
+function usage(u) { return u?.start == null ? "" : `5 h usage ${pct(u.start)} → ${pct(u.end)}`; }
+function renderRuns() {
+  const c = S.current || {}, run = c.run;
+  $("#view-runs").innerHTML = `
+    <h2>${run ? `Run ${run.n} — ${esc(run.status.replace("_", " "))}` : "Runs"}</h2>
+    ${run ? `<div class="card">
+      ${run.summary ? `<p style="margin-top:0">${esc(run.summary)}</p>` : ""}${usage(run.usage) ? `<p class="muted" style="margin-top:0">${usage(run.usage)}${run.headless ? ", headless browser" : ""}</p>` : ""}${run.error ? `<p class="no">${esc(run.error)}</p>` : ""}
+      <div class="log" id="runLog">${esc((run.log || []).map(l => `${time(l.at)}  ${l.msg}`).join("\n"))}</div></div>` : `<div class="card muted">No runs yet. <b>Run</b> drafts profile changes from your feedback for you to review, then searches both sites and grades what it finds. <b>Run with current profile</b> skips the profile step.</div>`}
+    ${S.runs.length ? `<h4>History</h4><div class="card" style="padding:4px 8px"><table><tr><th>#</th><th>Started</th><th>Mode</th><th>Status</th><th>New</th><th>Cost</th><th>5 h usage</th><th>Summary</th></tr>
+      ${S.runs.map(r => `<tr><td><a href="#" onclick="showRun(${r.n});return false">${r.n}</a></td><td>${esc(time(r.started))}</td><td>${esc(r.mode)}</td><td>${esc(r.status)}</td><td>${(r.new_jobs || []).length}</td><td>$${(r.cost_usd || 0).toFixed(2)}</td><td>${esc(usage(r.usage))}</td><td style="font-size:13px">${esc(r.summary || r.error || "")}</td></tr>`).join("")}
+    </table></div>` : ""}`;
+  const log = $("#runLog"); if (log) log.scrollTop = log.scrollHeight;
+}
+
+async function showRun(n) { S.current = { run: await api(`/api/runs/${n}`), active: S.current?.active && S.current.run.n === n, busy: S.current?.busy }; renderRuns(); }
+async function siteAction(site, action, question) { if (!confirm(question)) return; await api(`/api/sites/${site}/${action}`, {}); await load("sites"); toast("Done"); }
+const siteName = k => k === "linkedin" ? "LinkedIn" : "Profession.hu";
+function renderSites() {
+  $("#sitesPane").innerHTML = `<h3>Sites</h3>` + Object.entries(S.sites).map(([k, s]) => {
+    const login = s.signing_in ? `<span class="warn">Chrome is open: sign in, then close the window</span>`
+      : !s.session ? `<span class="no">not signed in</span>`
+      : s.signed_in_off ? `<span class="warn" title="${esc(s.signed_in_off)}">signed-in use off</span>`
+      : `<span class="ok">signed in</span> <span class="muted">${esc(time(s.session_saved))}</span>`;
+    const err = s.error, e = err?.evidence;
+    const detail = e ? `<div style="font-size:12px">${esc(e.signed_in ? "signed-in page" : "public page")}, HTTP ${esc(e.status ?? "?")}${e.title ? `, “${esc(e.title)}”` : ""}${e.retry_after ? `, retry-after ${esc(e.retry_after)}` : ""}</div>` : "";
+    const health = err ? `<div class="blocked"><b>Blocked until ${esc(time(s.blocked_until))}</b><div>Last error ${esc(time(err.at))}: ${esc(err.reason)}</div>${detail}</div>` : `<span class="ok">Not paused</span>`;
+    return `<div class="card">
+      <div class="name">${siteName(k)}</div>
+      <div class="sub">${login}</div>
+      <div class="sub">${health}</div>
+      <div class="sub muted">Pages today: ${s.pages_today}${s.signed_in_at ? ` · picks opened ${esc(time(s.signed_in_at))}` : ""}</div>
+      <div class="row" style="margin-top:6px"><button class="btn small" ${s.signing_in ? "disabled" : ""} onclick="signIn('${k}')" title="Opens Chrome; sign in, then close the window">${s.session ? "Sign in again" : "Sign in"}</button>
+        ${s.signed_in_off && s.session ? `<button class="btn small" onclick="siteAction('${k}','signed-in-on','Turn signed-in use back on? Only do this if your ${siteName(k)} account works normally in your own browser.')">Turn signed-in use on</button>` : ""}
+        ${s.blocked_until ? `<button class="btn small" onclick="siteAction('${k}','lift-pause','Unpause ${siteName(k)}? Only if you are sure the stop was a false alarm: if the site really refused us, asking again may get a longer block.')">Unpause</button>` : ""}</div>
+    </div>`;
+  }).join("");
+}
+async function signIn(site) {
+  toast((await api(`/api/sites/${site}/login`, {})).message);
+  const timer = setInterval(async () => {
+    await load("sites");
+    if (S.sites[site].signing_in) return;
+    clearInterval(timer); toast(S.sites[site].signin_failed ? `${siteName(site)}: not signed in, nothing saved` : `${siteName(site)}: session saved`);
+  }, 3000);
+  await load("sites");
+}
+async function startRun(mode) {
+  const cfg = await api("/api/run-settings"), pct = x => Math.round(x * 100);
+  $("#optionsForm").innerHTML = `<h2>Run options</h2>
+    <h4>Sources</h4>${Object.keys(cfg.max_pages).map(k => `<label><input type="checkbox" name="site" value="${k}" ${cfg.sites.includes(k) ? "checked" : ""}> ${siteName(k)}
+      <input type="number" name="pages-${k}" min="1" max="${cfg.max_pages[k]}" value="${Math.min(cfg.pages[k], cfg.max_pages[k])}" title="New jobs the scout may open (max ${cfg.max_pages[k]}); searches and jobs you already have are free"> <span class="muted">new jobs</span></label>`).join("")}
+    <label title="Uses your saved LinkedIn session for the searches and job pages: more complete and fewer refusals, but the pages load on your own account, paced 20-30 s apart. A refusal stops the site."><input type="checkbox" name="signed_in" ${cfg.signed_in ? "checked" : ""}> Search signed in <span class="muted">(LinkedIn, uses my account)</span></label>
+    <h4>Token limit (five-hour usage)</h4>
+    <label>Stop after a rise of <input type="number" name="rise" min="1" max="100" value="${pct(cfg.scout_rise)}"> %</label>
+    <label>Never above <input type="number" name="cap" min="1" max="100" value="${pct(cfg.scout_cap)}"> %</label>
+    <menu><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="start">${mode === "review" ? "Start: profile first" : "Start"}</button></menu>`;
+  const dlg = $("#optionsDlg"), f = $("#optionsForm");
+  dlg.onclose = async () => {
+    if (dlg.returnValue !== "start") return;
+    const v = n => +f.elements[n].value;
+    await api("/api/runs", { mode, settings: { sites: Object.keys(cfg.max_pages).filter(k => f.querySelector(`[name=site][value=${k}]`).checked),
+      pages: Object.fromEntries(Object.keys(cfg.max_pages).map(k => [k, v("pages-" + k)])), scout_rise: v("rise") / 100, scout_cap: v("cap") / 100, signed_in: f.elements["signed_in"].checked } });
+    toast(mode === "review" ? "Run started: profile first" : "Run started"); show("runs"); await load("current", "runs");
+  };
+  dlg.returnValue = ""; dlg.showModal();
+}
+async function continueRun() { await api("/api/runs/continue", {}); await load("current"); }
+
+// Views and polling
+function show(view) {
+  S.view = view;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.view === view));
+  ["jobs", "profile", "runs"].forEach(v => $("#view-" + v).hidden = v !== view);
+  render();
+}
+function render() {
+  renderHeader();
+  renderSites();
+  if (S.view === "jobs") renderJobs();
+  if (S.view === "profile" && S.profile) renderProfile();
+  if (S.view === "runs") renderRuns();
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.view));
+$("#stopBtn").onclick = async () => { if (confirm("Stop the current run? What it saved so far stays.")) { await api("/api/runs/stop", {}); toast("Stopping the run"); await load("current", "runs"); } };
+$("#runBtn").onclick = () => startRun("review");
+$("#runCurrentBtn").onclick = () => startRun("current");
+
+async function poll() {
+  const c = await api("/api/runs/current").catch(() => null);
+  if (c) {
+    const key = `${c.run?.n}:${c.run?.status}:${(c.run?.log || []).length}:${c.busy}`;
+    if (key !== S.lastStatus) {
+      const statusChanged = S.lastStatus?.split(":").slice(0, 2).join(":") !== key.split(":").slice(0, 2).join(":");
+      S.lastStatus = key; S.current = c;
+      if (statusChanged) await load(); else if (S.view === "runs") renderRuns(); else renderHeader();
+    }
+  }
+  const sites = await api("/api/sites").catch(() => null);
+  if (sites && JSON.stringify(sites) !== JSON.stringify(S.sites)) { S.sites = sites; renderSites(); }
+  setTimeout(poll, 3000);
+}
+load().then(poll);
+</script>
+</body>
+</html>

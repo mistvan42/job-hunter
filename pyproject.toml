@@ -1,0 +1,29 @@
+[project]
+name = "job-hunter"
+version = "0.1.0"
+description = "Agent-driven job search for an LLM engineer, graded against learned preferences"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "claude-agent-sdk>=0.2.189",
+    "fastapi>=0.165.0",
+    "playwright>=1.65.2",
+    "uvicorn>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]
+
+[project.scripts]
+job-hunter = "job_hunter:main"
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,10 @@
+.env*
+data/sessions/
+.venv/
+.playwright-mcp/
+__pycache__/
+data/server.log
+data/server.pid
+data/
+.pytest_cache/
+private/

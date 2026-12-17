@@ -1,0 +1,148 @@
+# job-hunter
+
+A self-hosted job search run by Claude agents: they collect postings, drop the
+ones that clearly don't fit, grade the rest against your experience and
+preferences, and learn from your reactions.
+
+## Why
+
+When I started searching for a better job to fulfill my capabilities, the
+thought of going through hundreds of job postings, scanning whether they are at
+least minimally interesting and going through their requirements demotivated me
+a lot. Then I remembered that in the age of AI, that shouldn't be the job of
+humans anymore. So I built this mini app for myself, and I'm happy to share it
+with anyone.
+
+It is optimized for LinkedIn and also works with Profession.hu (a Hungarian job
+board). Adding another source should be pretty straightforward with Playwright.
+I know this is web scraping, but until LinkedIn and other providers make their
+websites accessible to agents, this will be the way.
+
+> [!WARNING]
+> LinkedIn's terms do not allow automated access, and a site may restrict your
+> account. The app is paced slowly and stops when a site refuses it, which
+> lowers the risk but does not remove it. Searches are logged out unless you
+> choose otherwise, but once you sign in, a run also opens your saved and
+> recommended jobs with your account. Use it at your own risk.
+
+## How it works
+
+```mermaid
+flowchart LR
+    F[Your reactions] --> P[Profiler proposes<br/>preference changes]
+    P --> R{You review}
+    R --> S[Scouts search<br/>the sites]
+    S --> G[Gate drops<br/>clear misfits]
+    G --> C[Company research]
+    C --> Gr[Grader scores 1-10]
+    Gr --> W[Ranked list] --> F
+```
+
+- **Ranked jobs** with a fit score, the reason, the risks and what is unknown
+  (salary, remote policy).
+- **Feedback:** mark a job *applied*, *interesting* or *not interested*, with a
+  short reason.
+- **Reviewed learning:** your preferences change only through a changelog you
+  accept, reject or comment on, or by your own edits.
+- **Company facts:** size, revenue, funding, layoffs, ratings and share price,
+  each figure with its source.
+- **Duplicates** across sites and reposts are merged.
+
+## Setup
+
+You need Linux. On Windows, use WSL2 with Ubuntu
+([Microsoft's installation guide](https://learn.microsoft.com/windows/wsl/install)).
+Also install:
+
+- [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- [Claude Code](https://code.claude.com/docs/en/setup), signed in (run `claude`
+  once). The agents are built on the Claude Agent SDK and use that login, so no
+  API key is needed. Runs count against your plan's usage limits.
+- Google Chrome (the last command below installs it)
+
+```bash
+git clone https://github.com/mistvan42/job-hunter.git
+cd job-hunter
+uv sync
+uv run playwright install --with-deps chrome
+```
+
+### Make it yours
+
+1. **Your experience:** copy the made-up example and replace it with your own.
+   Facts only; the agents never change this file, and git ignores it.
+
+   ```bash
+   mkdir -p private && cp profile/alice.md private/base.md
+   ```
+
+2. **Your preferences:** what you want next. Start from the example, then edit
+   it in the file or in the app's Profile view. Git ignores it too.
+
+   ```bash
+   cp profile/alice_preferences.md private/preferences.md
+   ```
+
+3. **Your location:** searches are set up for Budapest and Hungary. To search
+   elsewhere, change the location in `src/job_hunter/utils/linkedin_utils.py`
+   and in the agent prompts.
+
+Then start the app and open <http://localhost:8766>:
+
+```bash
+uv run job-hunter serve
+```
+
+The server listens on all network interfaces and has no password, so run it
+only on a network you trust.
+
+## Signing in (optional)
+
+Click **Sign in** in the Sites pane. A normal Chrome window opens: sign in
+(Google, Apple or password) and close it. A second window then checks the
+sign-in and closes by itself. The session is saved under `data/`, which git
+ignores. Agents never see your password or session, and have no tool to apply,
+message or connect.
+
+## Run settings
+
+**Run** first proposes preference changes from your new feedback, then
+searches. **Run with current profile** skips the proposal. Both ask for:
+
+| Setting | What it controls |
+|---|---|
+| Sources | Which sites are searched |
+| New jobs | How many new postings may be opened per site (at most 100) |
+| Search signed in | Search LinkedIn with your account instead of logged out |
+| Stop after a rise of | How much of Claude's five-hour usage limit the searching may add |
+| Never above | The usage level at which searching stops |
+
+Pages load 35-45 seconds apart, so a large run takes hours. A site that blocks
+the app is paused for 12 hours, longer if it happens again.
+
+## Commands
+
+```bash
+uv run job-hunter status           # jobs, paused sites, last run
+uv run job-hunter run --pages 10   # one run without review
+uv run job-hunter login linkedin   # sign in from the terminal
+uv run pytest                      # offline tests
+```
+
+## Adding a source
+
+Write `src/job_hunter/utils/<site>_utils.py` with the same functions as the
+existing ones (URLs, parsers, block and sign-in checks) and register it in
+`crawler.SITES`. Some places still name the two sites (pacing and page limits,
+the scout's site help, the web app's labels), so add yours there too.
+
+## More
+
+[STRUCTURE.md](STRUCTURE.md) explains the code layout and design choices.
+[CLAUDE.md](CLAUDE.md) says where to change what and holds the account safety
+rules; Claude Code reads it when you work on the project. Notes on each site
+are in [docs/sites.md](docs/sites.md).
+
+## License
+
+[MIT](LICENSE)

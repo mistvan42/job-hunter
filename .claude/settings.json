@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env*)",
+      "Read(./data/sessions/**)",
+      "Edit(./.env*)",
+      "Edit(./private/base.md)",
+      "Write(./private/base.md)",
+      "Write(./.env*)",
+      "Bash(cat .env*)",
+      "Bash(less .env*)",
+      "Bash(head .env*)",
+      "Bash(tail .env*)",
+      "Bash(grep * .env*)",
+      "Bash(source .env*)",
+      "Bash(env)",
+      "Bash(printenv*)"
+    ]
+  }
+}
