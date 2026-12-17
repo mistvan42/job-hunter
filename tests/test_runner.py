@@ -7,6 +7,7 @@ from job_hunter import agents, crawler, runner
 from job_hunter.utils import company_utils as companies
 from job_hunter.utils import profile_utils as profile
 from job_hunter.utils import store_utils as store
+from job_hunter.utils.location_utils import Location
 
 ENTRY = {"op": "add", "section": "Wants", "targets": [], "after": "Remote-friendly teams", "why": "said so", "sources": ["li-1"]}
 
@@ -48,7 +49,7 @@ def fakes(monkeypatch):
     async def no_picks(self):
         return {}
 
-    async def research_company(name, location, log=print):
+    async def research_company(name, job_location, location, log=print):
         calls["research"].append(name)
         if name == "Broken":
             raise RuntimeError("agent failed: error_max_budget_usd")
@@ -179,10 +180,10 @@ def test_companies_researched_once_and_shared(fakes):
 
 def test_per_employee():
     info = company_info("s", revenue_global_usd=figure(24.2e9, 2025), employees_global=figure(24900, 2025),
-                        revenue_hungary_usd=figure(46e6, 2025, "registry"), employees_hungary=figure(493, 2026, "press"))
+                        revenue_local_usd=figure(46e6, 2025, "registry"), employees_local=figure(493, 2026, "press"))
     per = companies.derived(info)
     assert per["group"] == {"value": 971888, "year": 2025, "basis": "official", "note": ""}
-    assert per["hungary"] == {"value": 93306, "year": 2025, "basis": "press", "note": "revenue 2025, staff 2026"}  # the weaker basis
+    assert per["local"] == {"value": 93306, "year": 2025, "basis": "press", "note": "revenue 2025, staff 2026"}  # the weaker basis
     assert companies.derived(company_info("s"))["group"] is None
     assert "revenue/employee (group, official, 2025): $972k" in companies.brief({"info": info, "per_employee": per, "stock": None})
 
@@ -195,7 +196,7 @@ def test_research_prompt_holds_only_name_and_city(monkeypatch):
         return company_info("s"), 0.2
 
     monkeypatch.setattr(agents, "ask", ask)
-    asyncio.run(agents.research_company("Globex Kft.", "Budapest"))
+    asyncio.run(agents.research_company("Globex Kft.", "Budapest", Location(city="Budapest", country="Hungary")))
     assert '"Globex Kft."' in seen["text"] and "Budapest" in seen["text"] and "{{" not in seen["text"]
     assert seen["tools"] == ["WebSearch", "WebFetch"] and seen["schema"] is agents.COMPANY
     assert "agent evaluation" not in seen["text"]  # nothing from the profile

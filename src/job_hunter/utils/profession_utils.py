@@ -3,6 +3,7 @@ import json
 import re
 from urllib.parse import quote
 
+from job_hunter.utils.location_utils import Location
 from job_hunter.utils.parsing_utils import html_to_text, soup
 
 SITE = "profession"
@@ -12,6 +13,14 @@ CHECK_URL = "https://www.profession.hu/"
 PICKS = {"saved": "https://www.profession.hu/munkavallalo/allasaim"}
 PICKS_RENDER_MS = 0
 CATEGORY_URL = "https://www.profession.hu/allasok/ai-es-automatizacio/{page},10,0,0,453"  # "AI és Automatizáció"
+
+
+def serves(location: Location) -> bool:
+    return location.is_hungary
+
+
+def search_params(location: Location) -> dict:
+    return {}
 
 
 def search_url(keywords: str = "", page: int = 1, category: bool = False) -> str:

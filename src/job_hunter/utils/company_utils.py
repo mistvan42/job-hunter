@@ -14,9 +14,9 @@ def per_employee(revenue: dict, employees: dict) -> dict | None:
 
 
 def derived(info: dict) -> dict:
-    """Revenue per employee for the group and for the Hungarian entity."""
+    """Revenue per employee for the group and for the local entity."""
     return {"group": per_employee(info["revenue_global_usd"], info["employees_global"]),
-            "hungary": per_employee(info["revenue_hungary_usd"], info["employees_hungary"])}
+            "local": per_employee(info["revenue_local_usd"], info["employees_local"])}
 
 
 def money(usd: float) -> str:
@@ -24,10 +24,10 @@ def money(usd: float) -> str:
 
 
 def brief(company: dict) -> str:
-    """One line for the grader: what kind of company it is and what the Budapest office does."""
+    """One line for the grader: what kind of company it is and what the local office does."""
     info, per = company["info"], company["per_employee"]
     parts = [info["summary"]]
-    for label, p in (("group", per["group"]), ("Hungary", per["hungary"])):
+    for label, p in (("group", per["group"]), ("local", per["local"])):
         if p:
             parts.append(f"revenue/employee ({label}, {p['basis']}, {p['year']}): {money(p['value'])}")
     if stock := company.get("stock"):

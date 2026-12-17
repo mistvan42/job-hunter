@@ -16,6 +16,7 @@ from job_hunter.utils import profile_utils as profile
 from job_hunter.utils import stock_utils as stocks
 from job_hunter.utils import store_utils as store
 from job_hunter.utils import yield_utils as yields
+from job_hunter.utils.location_utils import Location
 
 PAGES = {"linkedin": 100, "profession": 100}  # new jobs opened per site and run (searches and known jobs are free)
 PICKS_TO_OPEN = 8                           # new jobs from the user's signed-in picks opened per site
@@ -160,7 +161,7 @@ def stale(iso: str | None, days: int) -> bool:
     return not iso or datetime.fromisoformat(iso) < datetime.now(timezone.utc) - timedelta(days=days)
 
 
-async def research_companies(jobs: list[dict], limit: int = COMPANY_MAX, days: int = COMPANY_DAYS, halt=lambda: False, log=print) -> float:
+async def research_companies(jobs: list[dict], location: Location, limit: int = COMPANY_MAX, days: int = COMPANY_DAYS, halt=lambda: False, log=print) -> float:
     """Research each employer of these jobs once (all its jobs share the record), then refresh share prices."""
     by_key = {}
     for job in sorted(jobs, key=lambda j: j.get("found", ""), reverse=True):  # newest jobs first
@@ -177,11 +178,11 @@ async def research_companies(jobs: list[dict], limit: int = COMPANY_MAX, days: i
                 log(f"company {key}: left for the next run (token budget)")
                 return 0.0
             try:
-                info, cost = await agents.research_company(job["company"], job.get("location"), log=log)
+                info, cost = await agents.research_company(job["company"], job.get("location"), location, log=log)
             except Exception as e:  # one company failing must not stop the others; it is retried next run
                 log(f"company {key}: research failed ({type(e).__name__}: {e})")
                 return 0.0
-        store.save_company({"key": key, "name": job["company"], "researched": store.now(), "cost_usd": round(cost, 4),
+        store.save_company({"key": key, "name": job["company"], "researched": store.now(), "country": location.country, "cost_usd": round(cost, 4),
                             "info": info, "per_employee": companies.derived(info), "stock": None})
         log(f"company {key}: {info['summary']}")
         return cost
@@ -213,7 +214,9 @@ class Run:
     def __init__(self, mode: str = "review", headless: bool = False, sites: list[str] | None = None, pages: dict | None = None,
                  scout_rise: float = SCOUT_RISE, scout_cap: float = SCOUT_CAP, signed_in: bool = False):
         n = (store.run_numbers() or [0])[-1] + 1
-        self.headless, self.sites, self.pages = headless, sites or list(crawler.SITES), pages or PAGES
+        self.location = store.load_location()  # set up before any run is offered
+        available = crawler.sites_for(self.location)
+        self.headless, self.sites, self.pages = headless, [s for s in sites or available if s in available], pages or PAGES
         self.scout_rise, self.scout_cap, self.signed_in = scout_rise, scout_cap, signed_in  # signed_in: search with the saved session
         self.review_done = asyncio.Event()
         self.state = {"n": n, "mode": mode, "headless": headless, "status": "starting", "started": store.now(), "finished": None,
@@ -316,7 +319,7 @@ class Run:
         reason = crawler.signed_search_allowed(site) if self.signed_in else "not asked for"
         if self.signed_in and reason:
             self.log(f"{site}: searching logged out ({reason})")
-        c = crawler.Crawler(site, browser, self.pages[site], self.n, self.headless, log=self.log, signed_search=not reason)
+        c = crawler.Crawler(site, browser, self.pages[site], self.n, self.headless, self.location, log=self.log, signed_search=not reason)
         try:
             await self.open_picks(c, site_log)
             if not c.stopped:
@@ -348,7 +351,7 @@ class Run:
 
     async def company_step(self) -> None:
         self.status("researching")
-        self.add_cost(await research_companies([j for j in store.load_jobs() if not j.get("duplicate_of")], halt=self.over_ceiling, log=self.log))
+        self.add_cost(await research_companies([j for j in store.load_jobs() if not j.get("duplicate_of")], self.location, halt=self.over_ceiling, log=self.log))
 
     def to_grade(self) -> list[dict]:
         version, feedback = profile.version(), store.load_feedback()

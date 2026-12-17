@@ -9,6 +9,8 @@ job-hunter/
 ├── CLAUDE.md                  # guide for working on the code: where to change what, safety rules
 ├── README.md                  # introduction, setup, use
 ├── docs/sites.md              # what each job site does and how the app reads it
+├── .github/workflows/         # tests on a clean machine at every push
+├── private/location.json      # city and country to search in (gitignored)
 ├── private/base.md            # the base: the user's experience (fixed, gitignored)
 ├── profile/alice.md           # a made-up base to copy into private/base.md
 ├── profile/alice_preferences.md # made-up preferences to copy into private/preferences.md
@@ -16,6 +18,7 @@ job-hunter/
 ├── data/                      # jobs/, companies/, proposals/, runs/, guest/, sessions/ (secret), feedback.json, site_state.json, profile-log.md
 ├── src/job_hunter/
 │   ├── cli.py                 # job-hunter serve | run | companies | login | status
+│   ├── first_run.py           # what a new user still has to provide (Claude sign-in, Chrome, location, profile) and saving it
 │   ├── server.py              # FastAPI: jobs, companies, feedback, proposals + review, runs, sites
 │   ├── runner.py              # one run: proposal → wait for review → scouts → dedupe → companies → grade → report
 │   ├── agents.py              # Agent SDK calls: profiler, reviser, scout (with paced tools), gate (Haiku), grader, company researcher; five-hour usage
@@ -23,6 +26,7 @@ job-hunter/
 │   ├── prompts/               # profiler.md, scout.md, gate.md, grader.md, company.md
 │   ├── static/index.html      # the web app (vanilla JS, one file): Jobs, Profile, Runs views + a Sites pane on the left (status and sign-in only; the sources are chosen in the Run dialog)
 │   └── utils/
+│       ├── location_utils.py  # Location (city, country): the search area, and whether it is in Hungary
 │       ├── store_utils.py     # JSON files, duplicates (match_key), company_key, feedback, proposals, runs
 │       ├── company_utils.py   # revenue per employee (group / Hungarian entity) with its basis; one-line brief for the grader
 │       ├── stock_utils.py     # one year of weekly closes from Yahoo Finance's chart endpoint
@@ -69,6 +73,23 @@ Run with current profile opens a dialog with the sources to search, new jobs per
 (capped at `runner.PAGES`, the safe maximum stays in code) and the token limit
 (`scout_rise` / `scout_cap`, percent of the five-hour usage). `POST /api/runs` saves them and the
 dialog shows them next time. The CLI keeps the defaults.
+
+## Setup and location
+
+The server starts on an empty clone. `first_run.missing_setup` lists what is
+missing; the web app shows it in a Setup view, and runs and profiler calls are
+refused until the list is empty (the CLI prints the same list). The view writes
+the experience and preferences files only when they don't exist: what the user
+has written is never overwritten.
+
+The location is one stored value, passed into the crawler, the scout and the
+company researcher. Each site says which locations it serves
+(`crawler.sites_for`), so Profession.hu appears only for Hungary. Positive: no
+country is built into the run. Negative: only Hungary has been tried against the
+real sites.
+
+The server listens on localhost unless `--host` says otherwise: it has no
+password and holds the user's experience.
 
 ## Why it's built this way
 
@@ -150,7 +171,7 @@ at one company would merge.
 **Company research is a separate agent with web tools only**
 (`agents.research_company`, `runner.research_companies`). It is the only
 agent that reaches the internet on its own, so its prompt holds nothing
-but the employer's name and city: no profile, no posting text. It writes
+but the employer's name, the city and the user's country: no profile, no posting text. It writes
 one record per employer, `data/companies/<company_key>.json`, shared by
 all that employer's jobs and redone after 180 days (`COMPANY_DAYS`), at
 most 20 per run (`COMPANY_MAX`, ~$0.25 each). `store_utils.company_key`
@@ -163,9 +184,9 @@ the same core name would share a record.
 filed accounts, `press`, `estimate`; `company_utils.BASES`), a year and
 a source. Revenue per employee is computed in Python
 (`company_utils.per_employee`), never by the agent, for the group and
-for the Hungarian entity separately, takes the weaker basis of its two
+for the local entity separately, takes the weaker basis of its two
 figures and notes a year mismatch. The two levels mean different things:
-for a foreign-owned Budapest office the local figure mostly reflects what
+for a foreign-owned local office the local figure mostly reflects what
 the group pays it, so the web app shows both side by side with that
 caveat, and the grader gets a one-line `company_utils.brief`.
 
@@ -187,7 +208,7 @@ or Yahoo outage is stored as `stock.error` and shown, not retried until
 the next week.
 
 The free Hungarian filings portal (e-beszamolo.im.gov.hu) guards its
-search with an ALTCHA proof-of-work challenge, so the researcher reads
+search with an ALTCHA proof-of-work challenge, so for Hungary the researcher reads
 the free registry summaries (Opten, CompanyWall, Nemzeti Cégtár,
 creditonline) instead.
 
@@ -260,7 +281,8 @@ no longer versioned by git; the app's profile log records every change instead.
 
 | File | What it holds | Who writes it |
 |---|---|---|
-| `private/base.md` | **The base:** the user's experience and skills, fixed facts | **The user only** |
+| `private/base.md` | **The base:** the user's experience and skills, fixed facts | **The user only** (by hand, or the setup view once) |
+| `private/location.json` | City (may be empty) and country | The setup and Profile views |
 | `profile/alice.md`, `profile/alice_preferences.md` | A made-up base and preferences showing the formats, for anyone cloning the repo | Maintainers |
 | `private/preferences.md` | Insights `- [P3] text _(from: li-1)_` in sections Search / Must have / Wants / Avoids / Open questions | Applying accepted proposal entries (`profile_utils.apply_proposal`), or the user's own edits in the Profile view (`profile_utils.edit`, logged in `data/profile-log.md` and `data/profile-edits.json`) |
 | `data/proposals/<n>.json` | A proposed changelog: add / rephrase / merge / drop, each with before, after, why, sources, and the comment / reply history | Profiler agent (via the runner) |
@@ -298,7 +320,7 @@ ClaudeAgentOptions(
 | scout (one per site, medium effort) | preferences, site help, the site's query results, job budget | in-process MCP `search`, `open_jobs` (`create_sdk_mcp_server`) | a short summary |
 | gate (Haiku, per opened job) | base, Must have / Avoids / Open questions, the job text | none | keep or drop + one-line reason |
 | grader (batches of 6, 3 at a time) | base, preferences, the last 30 reactions, job texts, a one-line company brief | none | fit 1–10, why, risks, unknown, research, remote, wildcard |
-| company (3 at a time) | **only** the employer's name and city | built-in `WebSearch`, `WebFetch` | company facts (JSON schema), Yahoo ticker |
+| company (3 at a time) | **only** the employer's name, city and country | built-in `WebSearch`, `WebFetch` | company facts (JSON schema), Yahoo ticker |
 
 - **Why the SDK:** the app owns the run in Python: progress in the web page,
   cost and turn caps, per-agent tools, structured output. `claude -p` would
@@ -307,8 +329,8 @@ ClaudeAgentOptions(
   `.env` files or sessions, and one that has no browser cannot overload a
   site. The deny rules in `.claude/settings.json` stay as a second layer for
   Claude Code sessions.
-- **Auth:** no API key. The SDK runs the installed `claude` CLI and uses its
-  login.
+- **Auth:** no API key. The SDK runs the `claude` CLI it ships with (else the
+  installed one) and uses the machine's Claude login.
 - **Cost seen:** company research ~$0.25 per employer (once), profiler ~$0.06, reviser ~$0.05, grader ~$0.07 per batch,
   a whole run $0.30–0.35 (2026-11-26); gate ~$0.0004 per job (Haiku).
 - **Usage:** the CLI reports the account's five-hour usage with the first

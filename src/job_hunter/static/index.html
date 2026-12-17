@@ -108,6 +108,7 @@
 <header>
   <h1>Job hunt</h1>
   <nav>
+    <button data-view="setup" hidden>Setup</button>
     <button data-view="jobs" class="on">Jobs</button>
     <button data-view="profile">Profile</button>
     <button data-view="runs">Runs</button>
@@ -122,6 +123,7 @@
 <aside id="sitesPane"></aside>
 <main>
   <div id="banner"></div>
+  <section id="view-setup" hidden></section>
   <section id="view-jobs"></section>
   <section id="view-profile" hidden></section>
   <section id="view-runs" hidden></section>
@@ -131,7 +133,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const S = { view: "jobs", filter: "review", q: "", sort: "fit", jobs: [], companies: {}, profile: null, proposals: [], runs: [], current: null, sites: {}, lastStatus: null, editing: null, settings: null };
+const S = { view: "jobs", filter: "review", q: "", sort: "fit", jobs: [], companies: {}, profile: null, proposals: [], runs: [], current: null, sites: {}, lastStatus: null, editing: null, settings: null, setup: null };
 const STATUS = { applied: "Applied", interesting: "Interesting", not_interested: "Not interested" };
 const FILTERS = [["review", "To review"], ["interesting", "Interesting"], ["applied", "Applied"], ["not_interested", "Not interested"], ["screened", "Screened out"], ["all", "All"]];
 
@@ -148,8 +150,8 @@ async function api(path, body, method) {
 }
 
 async function load(...what) {
-  what = what.length ? what : ["jobs", "companies", "profile", "proposals", "runs", "current", "sites", "settings"];
-  const get = { jobs: "/api/jobs", companies: "/api/companies", profile: "/api/profile", proposals: "/api/proposals", runs: "/api/runs", current: "/api/runs/current", sites: "/api/sites", settings: "/api/run-settings" };
+  what = what.length ? what : ["jobs", "companies", "profile", "proposals", "runs", "current", "sites", "settings", "setup"];
+  const get = { jobs: "/api/jobs", companies: "/api/companies", profile: "/api/profile", proposals: "/api/proposals", runs: "/api/runs", current: "/api/runs/current", sites: "/api/sites", settings: "/api/run-settings", setup: "/api/setup" };
   await Promise.all(what.map(async k => S[k] = await api(get[k])));
   render();
 }
@@ -160,7 +162,9 @@ function renderHeader() {
   const pill = $("#runPill");
   pill.className = "pill" + (live ? (run.status === "awaiting_review" ? " wait" : " live") : "");
   pill.textContent = live ? `run ${run.n}: ${run.status.replace("_", " ")}` : c.busy ? c.busy : run ? `last run ${run.n}: ${run.status}` : "no runs yet";
-  $("#runBtn").disabled = $("#runCurrentBtn").disabled = !!live;
+  const unready = !!S.setup?.missing.length;
+  document.querySelector('nav [data-view="setup"]').hidden = !unready;
+  $("#runBtn").disabled = $("#runCurrentBtn").disabled = !!live || unready;
   const open = S.proposals.find(p => p.status === "open");
   $("#stopBtn").hidden = !live;
   let html = "";
@@ -171,6 +175,42 @@ function renderHeader() {
   else if (open && S.view !== "profile")
     html = `<div class="banner"><span>Proposal ${open.n} has ${open.entries.length} profile changes waiting for your review.</span><button class="btn small" onclick="show('profile')">Review</button></div>`;
   $("#banner").innerHTML = html;
+}
+
+// First-run setup
+const PREFERENCE_BOXES = [["Search", "Searches to try, e.g. LinkedIn: \"evaluation engineer\""], ["Must have", "e.g. Hands-on technical work"],
+  ["Wants", "e.g. A team that does some research"], ["Avoids", "e.g. People management"]];
+const locationInputs = l => `<div class="row"><input type="text" id="city" placeholder="City (optional)" value="${esc(l?.city)}"> <input type="text" id="country" placeholder="Country" value="${esc(l?.country)}"></div>`;
+const locationInput = () => ({ city: $("#city").value, country: $("#country").value });
+
+function renderSetup() {
+  const missing = S.setup.missing, need = key => missing.find(m => m.key === key);
+  const shown = JSON.stringify(missing);
+  if (shown === S.setupShown) return;  // redrawing would wipe what is being typed
+  S.setupShown = shown;
+  const form = ["location", "experience", "preferences"].some(need);
+  $("#view-setup").innerHTML = missing.length ? `<h2>Before the first run</h2>
+    ${["claude", "chrome"].map(need).filter(Boolean).map(m => `<div class="card"><b class="no">${esc(m.label)}</b><div>${esc(m.fix)}</div></div>`).join("")}
+    ${need("location") ? `<div class="card"><h4>Where are you looking?</h4>${locationInputs()}</div>` : ""}
+    ${need("experience") ? `<div class="card"><h4>Your experience</h4><p class="muted">Facts about what you have done. The agents grade jobs against this and never change it.</p>
+      <textarea id="experience" rows="10" placeholder="Example (made up):&#10;Alice, six years as a software engineer.&#10;Built the evaluation pipeline for a support chatbot.&#10;Python, PostgreSQL, Docker."></textarea></div>` : ""}
+    ${need("preferences") ? `<div class="card"><h4>What you want next</h4><p class="muted">One item per line. You can change these later; boxes may stay empty.</p>
+      ${PREFERENCE_BOXES.map(([name, hint]) => `<div class="sub"><b>${name}</b></div><textarea data-section="${name}" rows="3" placeholder="${esc(hint)}"></textarea>`).join("")}</div>` : ""}
+    <div class="row">${form ? `<button class="btn primary" onclick="saveSetup()">Save</button>` : ""} <button class="btn" onclick="load('setup')">Check again</button></div>`
+    : `<div class="card">All set. Press <b>Run</b> to start the first search. Signing in to the sites (left) is optional.</div>`;
+}
+
+async function saveSetup() {
+  const preferences = Object.fromEntries([...document.querySelectorAll("[data-section]")].map(t => [t.dataset.section, t.value]));
+  await api("/api/setup", { location: $("#country") ? locationInput() : null, experience: $("#experience")?.value || "", preferences });
+  await load();
+  toast("Saved");
+}
+
+async function saveLocation() {
+  await api("/api/setup", { location: locationInput() });
+  await load("setup", "sites", "settings");
+  toast("Saved");
 }
 
 // Jobs
@@ -258,19 +298,19 @@ function companyPanel(j) {
   const i = c.info, pe = c.per_employee || {}, n = v => Math.round(v).toLocaleString();
   const funding = [i.funding_total_usd?.value != null ? `${money(i.funding_total_usd.value)} raised` : "", i.last_round,
                    i.valuation_usd?.value != null ? `valued ${money(i.valuation_usd.value)}` : ""].filter(Boolean).join(" · ");
-  const facts = [["Hungarian office", i.budapest_office_role], ["AI / research", i.ai_research_signal], ["Headcount trend", i.headcount_trend],
+  const facts = [["Local office", i.local_office_role], ["AI / research", i.ai_research_signal], ["Headcount trend", i.headcount_trend],
     ["Profitable", i.profitable], ["Funding", funding], ["Layoffs", i.recent_layoffs],
     ["Glassdoor", i.glassdoor_rating?.value != null ? `${i.glassdoor_rating.value} / 5 (${i.glassdoor_rating.year || "?"})` : ""],
-    ["Offices in", (i.countries_with_offices || []).join(", ")], ["Hungarian entity", i.local_entity]].filter(([, v]) => v);
+    ["Offices in", (i.countries_with_offices || []).join(", ")], ["Local entity", i.local_entity]].filter(([, v]) => v);
   return `<details><summary>Company: ${esc(i.summary)}</summary><div class="co">
     <div class="co-top"><div>
         <div style="font-weight:600">${link(i.website, esc(i.resolved_name))}</div>
         <div style="margin-top:4px">${[i.ownership, i.hq_country, i.founded && `founded ${i.founded}`, i.industry, i.parent_group && `part of ${i.parent_group}`].filter(Boolean).map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>
       </div>${spark(c.stock)}</div>
-    <table><tr><th></th><th>Group</th><th title="The Hungarian company's filed accounts. For a foreign-owned office this mostly reflects what the group pays it (costs plus a margin), not the group's productivity.">Hungarian entity ⓘ</th></tr>
-      <tr><td>Revenue / employee</td><td>${perEmp(pe.group)}</td><td>${perEmp(pe.hungary)}</td></tr>
-      <tr><td>Revenue</td><td>${fig(i.revenue_global_usd, money)}</td><td>${fig(i.revenue_hungary_usd, money)}</td></tr>
-      <tr><td>Employees</td><td>${fig(i.employees_global, n)}</td><td>${fig(i.employees_hungary, n)}</td></tr></table>
+    <table><tr><th></th><th>Group</th><th title="The local company's filed accounts. For a foreign-owned office this mostly reflects what the group pays it (costs plus a margin), not the group's productivity.">Local entity (${esc(c.country || "?")}) ⓘ</th></tr>
+      <tr><td>Revenue / employee</td><td>${perEmp(pe.group)}</td><td>${perEmp(pe.local)}</td></tr>
+      <tr><td>Revenue</td><td>${fig(i.revenue_global_usd, money)}</td><td>${fig(i.revenue_local_usd, money)}</td></tr>
+      <tr><td>Employees</td><td>${fig(i.employees_global, n)}</td><td>${fig(i.employees_local, n)}</td></tr></table>
     ${i.introduction ? `<p class="intro">${esc(i.introduction)}</p>` : ""}
     ${(i.quotes || []).map(q => `<blockquote>“${esc(q.text)}” <span class="src">${link(q.source, "source")}</span></blockquote>`).join("")}
     <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
@@ -310,6 +350,8 @@ function renderProfile() {
   $("#view-profile").innerHTML = `<div class="grid2">
     <div>
       <h2>Your preferences <span class="muted" style="font-size:13px;font-weight:400">version ${p.version}</span></h2>
+      <div class="card"><h4 style="margin-top:0">Where you are looking</h4>${locationInputs(S.setup?.location)}
+        <button class="btn small" onclick="saveLocation()">Save location</button></div>
       <div class="card">
         ${Object.entries(p.sections).map(([name, items]) => `<h4>${esc(name)} <a href="#" class="src" onclick="editing('add:${esc(name)}');return false">+ add</a></h4>
           ${items.length || S.editing === "add:" + name ? `<ul class="prefs">${items.map(i => S.editing === i.id ? editBox(i.id, i.text) : `<li><span class="pid">${i.id}</span>${esc(i.text)}${i.sources.length ? ` <span class="src">(from ${i.sources.map(srcLink).join(", ")})</span>` : ""}
@@ -401,7 +443,7 @@ function renderRuns() {
     <h2>${run ? `Run ${run.n} — ${esc(run.status.replace("_", " "))}` : "Runs"}</h2>
     ${run ? `<div class="card">
       ${run.summary ? `<p style="margin-top:0">${esc(run.summary)}</p>` : ""}${usage(run.usage) ? `<p class="muted" style="margin-top:0">${usage(run.usage)}${run.headless ? ", headless browser" : ""}</p>` : ""}${run.error ? `<p class="no">${esc(run.error)}</p>` : ""}
-      <div class="log" id="runLog">${esc((run.log || []).map(l => `${time(l.at)}  ${l.msg}`).join("\n"))}</div></div>` : `<div class="card muted">No runs yet. <b>Run</b> drafts profile changes from your feedback for you to review, then searches both sites and grades what it finds. <b>Run with current profile</b> skips the profile step.</div>`}
+      <div class="log" id="runLog">${esc((run.log || []).map(l => `${time(l.at)}  ${l.msg}`).join("\n"))}</div></div>` : `<div class="card muted">No runs yet. <b>Run</b> drafts profile changes from your feedback for you to review, then searches the sites and grades what it finds. <b>Run with current profile</b> skips the profile step.</div>`}
     ${S.runs.length ? `<h4>History</h4><div class="card" style="padding:4px 8px"><table><tr><th>#</th><th>Started</th><th>Mode</th><th>Status</th><th>New</th><th>Cost</th><th>5 h usage</th><th>Summary</th></tr>
       ${S.runs.map(r => `<tr><td><a href="#" onclick="showRun(${r.n});return false">${r.n}</a></td><td>${esc(time(r.started))}</td><td>${esc(r.mode)}</td><td>${esc(r.status)}</td><td>${(r.new_jobs || []).length}</td><td>$${(r.cost_usd || 0).toFixed(2)}</td><td>${esc(usage(r.usage))}</td><td style="font-size:13px">${esc(r.summary || r.error || "")}</td></tr>`).join("")}
     </table></div>` : ""}`;
@@ -466,12 +508,13 @@ async function continueRun() { await api("/api/runs/continue", {}); await load("
 function show(view) {
   S.view = view;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.view === view));
-  ["jobs", "profile", "runs"].forEach(v => $("#view-" + v).hidden = v !== view);
+  ["setup", "jobs", "profile", "runs"].forEach(v => $("#view-" + v).hidden = v !== view);
   render();
 }
 function render() {
   renderHeader();
   renderSites();
+  if (S.view === "setup" && S.setup) renderSetup();
   if (S.view === "jobs") renderJobs();
   if (S.view === "profile" && S.profile) renderProfile();
   if (S.view === "runs") renderRuns();
@@ -496,7 +539,7 @@ async function poll() {
   if (sites && JSON.stringify(sites) !== JSON.stringify(S.sites)) { S.sites = sites; renderSites(); }
   setTimeout(poll, 3000);
 }
-load().then(poll);
+load().then(() => { if (S.setup.missing.length) show("setup"); poll(); });
 </script>
 </body>
 </html>

@@ -29,9 +29,9 @@ def test_linkedin_job_missing_description():
 
 
 def test_linkedin_urls():
-    assert "f_WT=2" in li.search_url("GenAI", remote=True)
-    assert f"f_TPR=r{90 * 86400}" in li.search_url("GenAI")  # past 3 months, every time
-    assert "seeMoreJobPostings" not in li.search_url("GenAI") and "page" not in inspect.signature(li.search_url).parameters
+    assert "f_WT=2" in li.search_url("GenAI", "Ireland", remote=True)
+    assert f"f_TPR=r{90 * 86400}" in li.search_url("GenAI", "Ireland")  # past 3 months, every time
+    assert "seeMoreJobPostings" not in li.search_url("GenAI", "Ireland") and "page" not in inspect.signature(li.search_url).parameters
     assert "page" not in agents.SEARCH_SCHEMA["linkedin"]["properties"]
 
 

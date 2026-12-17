@@ -1,7 +1,7 @@
 [project]
 name = "job-hunter"
 version = "0.1.0"
-description = "Agent-driven job search for an LLM engineer, graded against learned preferences"
+description = "Agent-driven job search, graded against your experience and learned preferences"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [

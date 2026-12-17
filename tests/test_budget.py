@@ -7,7 +7,7 @@ from claude_agent_sdk import RateLimitEvent, RateLimitInfo
 
 from job_hunter import agents, runner
 from job_hunter.utils import store_utils as store
-
+from job_hunter.utils.location_utils import Location
 from tests.test_gate import FakeCrawler
 
 
@@ -79,5 +79,5 @@ def test_company_research_starts_none_above_the_ceiling(monkeypatch):
         raise AssertionError
 
     monkeypatch.setattr(agents, "research_company", research)
-    asyncio.run(runner.research_companies([{"id": "li-1", "company": "Acme", "found": "x"}], halt=lambda: True, log=lambda *_: None))
+    asyncio.run(runner.research_companies([{"id": "li-1", "company": "Acme", "found": "x"}], Location(city="", country="Hungary"), halt=lambda: True, log=lambda *_: None))
     assert calls == []

@@ -13,6 +13,7 @@ from playwright.async_api import TimeoutError as PlaywrightTimeout
 
 from job_hunter.utils import linkedin_utils, profession_utils
 from job_hunter.utils import store_utils as store
+from job_hunter.utils.location_utils import Location
 
 SITES = {"linkedin": linkedin_utils, "profession": profession_utils}
 CHROME = "google-chrome"
@@ -55,6 +56,11 @@ class PageBudget(Exception):
 
 class PageFailed(Exception):
     pass
+
+
+def sites_for(location: Location | None) -> list[str]:
+    """The sites that have jobs for this location; all of them while it is not set yet."""
+    return [site for site, mod in SITES.items() if location is None or mod.serves(location)]
 
 
 def site_state(site: str) -> dict:
@@ -152,8 +158,8 @@ class Crawler:
     Any other error is retried RETRIES times, then raises PageFailed for that page only.
     """
 
-    def __init__(self, site: str, browser: Browser, max_jobs: int, run: int, headless: bool, log=print, signed_search: bool = False):
-        self.site, self.mod, self.browser = site, SITES[site], browser
+    def __init__(self, site: str, browser: Browser, max_jobs: int, run: int, headless: bool, location: Location, log=print, signed_search: bool = False):
+        self.site, self.mod, self.browser, self.location = site, SITES[site], browser, location
         self.max_jobs, self.run, self.headless, self.log, self.signed = max_jobs, run, headless, log, signed_search  # signed: search and open jobs with the saved session
         self.lock, self.agent, self.contexts = asyncio.Lock(), None, {}  # one page at a time, whatever the agent asks for
         self.pages, self.opened, self.last_load, self.urls, self.cards, self.tabs = 0, 0, 0.0, {}, {}, {}  # pages loaded; new jobs opened (the run budget)
@@ -256,7 +262,7 @@ class Crawler:
 
     async def search(self, **query) -> list[dict]:
         """Cards from one results page, each marked `known` if it is already in data/jobs."""
-        url = self.mod.search_url(**query)
+        url = self.mod.search_url(**query, **self.mod.search_params(self.location))
         html = await self.load_signed(url) if self.signed else (await self.load(url))[1]
         cards, known = (self.mod.parse_signed_search if self.signed else self.mod.parse_search)(html), store.known_ids()
         same = {store.match_key(j): j["id"] for j in store.load_jobs()}  # the same posting saved from the other site

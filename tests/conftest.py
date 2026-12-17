@@ -7,6 +7,8 @@ import pytest
 
 ROOT = Path(tempfile.mkdtemp(prefix="job-hunter-test-"))
 os.environ["JOB_HUNTER_ROOT"] = str(ROOT)  # before any job_hunter import: store_utils reads it once
+from job_hunter import first_run  # noqa: E402
+
 FIXTURES = Path(__file__).parent / "fixtures"
 PROJECT = Path(__file__).parents[1]
 
@@ -30,11 +32,14 @@ Intro text.
 
 
 @pytest.fixture(autouse=True)
-def clean_root():
+def clean_root(monkeypatch):
     shutil.rmtree(ROOT / "data", ignore_errors=True)
     (ROOT / "private").mkdir(exist_ok=True)
     (ROOT / "private" / "preferences.md").write_text(PREFERENCES)
     (ROOT / "private" / "base.md").write_text("Built an agent evaluation benchmark.\n")
+    (ROOT / "private" / "location.json").write_text('{"city": "Budapest", "country": "Hungary"}')
+    monkeypatch.setattr(first_run, "claude_signed_in", lambda: True)  # the machine's own tools don't matter to the tests
+    monkeypatch.setattr(first_run, "chrome_installed", lambda: True)
     yield
 
 

@@ -6,6 +6,7 @@ import re
 
 from job_hunter.utils import store_utils as store
 
+SECTIONS = ("Search", "Must have", "Wants", "Avoids", "Open questions")
 LINE = re.compile(r"^- \[(P\d+)\] (.*?)(?: _\(from: (.*)\)_)?$")
 
 
@@ -33,8 +34,17 @@ def render(prefs: dict) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
+def from_lines(sections: dict[str, str]) -> str:
+    """A first preferences file from what the user typed: one insight per line in each section."""
+    prefs = {"intro": "# Preferences", "sections": {name: [] for name in SECTIONS}}
+    for name in SECTIONS:
+        for line in filter(None, map(str.strip, sections.get(name, "").splitlines())):
+            apply_entry(prefs, {"op": "add", "section": name, "after": line, "sources": ["user"]})
+    return render(prefs)
+
+
 def load() -> dict:
-    return parse(store.PREFERENCES.read_text())
+    return parse(store.PREFERENCES.read_text() if store.PREFERENCES.exists() else "")
 
 
 def version() -> int:

@@ -2,18 +2,21 @@
 
 Agents get no files and no shell: everything they need is in the prompt, the scout's only tools are the
 paced crawler functions below, and the company researcher has only web search and fetch (its prompt holds
-nothing but the company's name). So no agent can read .env files or touch a job site directly.
+nothing but the company's name, city and country). So no agent can read .env files or touch a job site directly.
 """
 import asyncio
 import json
+import shutil
 from pathlib import Path
 
+import claude_agent_sdk
 from claude_agent_sdk import ClaudeAgentOptions, RateLimitEvent, ResultMessage, create_sdk_mcp_server, query, tool
 
 from job_hunter.crawler import Blocked, Crawler, PageBudget, PageFailed
 from job_hunter.utils import company_utils as company
 from job_hunter.utils import linkedin_utils as linkedin
 from job_hunter.utils import store_utils as store
+from job_hunter.utils.location_utils import Location
 
 MODEL = "claude-opus-5-5"
 GATE_MODEL = "claude-haiku-5-5"
@@ -52,9 +55,9 @@ GATE = {"type": "object", "additionalProperties": False, "required": ["keep", "r
 NUM, TEXT = {"type": ["number", "null"]}, {"type": ["string", "null"]}
 FIGURE = {"type": "object", "additionalProperties": False, "required": ["value", "year", "basis", "source"],
           "properties": {"value": NUM, "year": {"type": ["integer", "null"]}, "source": TEXT,
-                         "basis": {"type": "string", "enum": company.BASES, "description": "official: annual report or company filing; registry: Hungarian filed accounts or a registry summary of them; press: news; estimate: third-party estimate"}}}
+                         "basis": {"type": "string", "enum": company.BASES, "description": "official: annual report or company filing; registry: filed accounts from a company register or a summary of them; press: news; estimate: third-party estimate"}}}
 COMPANY_FIELDS = {
-    "summary": {"type": "string", "description": "one line: what kind of company, how big, and what the Hungarian office does"},
+    "summary": {"type": "string", "description": "one line: what kind of company, how big, and what the local office does"},
     "introduction": {"type": "string", "description": "3-5 sentences: what the company does, for whom, how it makes money, and how it sees the world (its stated mission, values, culture)"},
     "quotes": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["text", "source"], "properties": {"text": {"type": "string"}, "source": TEXT}},
                "description": "up to 3 slogans, mission statements or telling quotes from leaders, copied word for word from a page you read"},
@@ -62,11 +65,11 @@ COMPANY_FIELDS = {
     "ownership": {"type": "string", "enum": ["public", "private", "vc-backed", "pe-owned", "subsidiary", "state", "unknown"]},
     "ticker": {"type": ["string", "null"], "description": "Yahoo Finance symbol (BLK, ENR.DE) of the company or of the listed group that owns most of it; null if none"},
     "founded": {"type": ["integer", "null"]}, "industry": TEXT,
-    "employees_global": FIGURE, "revenue_global_usd": FIGURE, "local_entity": TEXT, "employees_hungary": FIGURE, "revenue_hungary_usd": FIGURE,
+    "employees_global": FIGURE, "revenue_global_usd": FIGURE, "local_entity": TEXT, "employees_local": FIGURE, "revenue_local_usd": FIGURE,
     "countries_with_offices": {"type": "array", "items": {"type": "string"}},
     "headcount_trend": TEXT, "funding_total_usd": FIGURE, "last_round": TEXT, "valuation_usd": FIGURE,
     "profitable": TEXT, "recent_layoffs": TEXT, "glassdoor_rating": FIGURE,
-    "budapest_office_role": {"type": ["string", "null"], "description": "R&D hub, shared services, sales, delivery or headquarters, and what it builds"},
+    "local_office_role": {"type": ["string", "null"], "description": "R&D hub, shared services, sales, delivery or headquarters, and what it builds"},
     "ai_research_signal": {"type": ["string", "null"], "description": "papers, open source, AI/ML teams or labs; 'none found' if none"},
     "notes": TEXT,
 }
@@ -74,6 +77,12 @@ COMPANY = {"type": "object", "additionalProperties": False, "required": list(COM
 
 
 USAGE = {}  # five-hour usage of the logged-in account: {"utilization": 0-1, "resets_at": unix time}; one process, one user
+
+
+def claude_cli() -> str | None:
+    """The CLI the Agent SDK runs: the one it ships with, else the installed one."""
+    bundled = Path(claude_agent_sdk.__file__).parent / "_bundled" / "claude"
+    return str(bundled) if bundled.exists() else shutil.which("claude")
 
 
 def note_usage(event: RateLimitEvent) -> None:
@@ -135,15 +144,18 @@ async def revise(base: str, preferences: str, entries: list[dict], history: str,
 
 # Scout
 
-SITE_HELP = {
-    "linkedin": (f"`search(keywords, remote)`: LinkedIn jobs posted in the last {linkedin.SEARCH_DAYS} days in Budapest, Hungary, by relevance. "
-                 "`remote=true` searches remote jobs open to Hungary instead. A search returns up to 60 cards and relevance "
-                 "drops fast within them, so go deeper with narrower keywords, not more cards. Each search is one page."),
-    "profession": ("`search(keywords, category, page)`: Profession.hu, the largest Hungarian job board, 20 cards per page. "
-                   "`category=true` lists the 'AI és Automatizáció' (AI and automation) category and ignores keywords. "
-                   "Keyword search is loose (\"llm\" also returns DevOps and marketing jobs). AI roles are often titled "
-                   "Data Scientist or Python developer. Cards don't show the posting date."),
-}
+def site_help(site: str, location: Location) -> str:
+    """How `search` works on this site: the tool's description, also part of the scout prompt."""
+    if site == "linkedin":
+        return (f"`search(keywords, remote)`: LinkedIn jobs posted in the last {linkedin.SEARCH_DAYS} days in {location.label}, by relevance. "
+                f"`remote=true` searches remote jobs open to {location.country} instead. A search returns up to 60 cards and relevance "
+                "drops fast within them, so go deeper with narrower keywords, not more cards. Each search is one page.")
+    return ("`search(keywords, category, page)`: Profession.hu, the largest Hungarian job board, 20 cards per page. "
+            "`category=true` lists the 'AI és Automatizáció' (AI and automation) category and ignores keywords. "
+            "Keyword search is loose (\"llm\" also returns DevOps and marketing jobs). AI roles are often titled "
+            "Data Scientist or Python developer. Cards don't show the posting date.")
+
+
 SEARCH_SCHEMA = {
     "linkedin": {"type": "object", "properties": {"keywords": {"type": "string"}, "remote": {"type": "boolean"}}, "required": ["keywords"]},
     "profession": {"type": "object", "properties": {"keywords": {"type": "string"}, "category": {"type": "boolean"}, "page": {"type": "integer"}}},
@@ -173,7 +185,7 @@ def scout_tools(crawler: Crawler, run_log: dict, gate_context: str, scout_stop) 
         run_log.setdefault("stops", []).append(str(e))
         return {"content": [{"type": "text", "text": f"STOP: {e}. Finish now without calling any tool."}]}
 
-    @tool("search", SITE_HELP[crawler.site], SEARCH_SCHEMA[crawler.site])
+    @tool("search", site_help(crawler.site, crawler.location), SEARCH_SCHEMA[crawler.site])
     async def search(args):
         if reason := crawler.stopped or scout_stop():
             return stop(reason)
@@ -221,7 +233,7 @@ def scout_tools(crawler: Crawler, run_log: dict, gate_context: str, scout_stop) 
 async def scout(crawler: Crawler, preferences: str, gate_context: str, yields: str, run_log: dict, scout_stop, log=print) -> tuple[str, float]:
     names = {"linkedin": "LinkedIn", "profession": "Profession.hu"}
     extra = " (and the AI category, `category=true`)" if crawler.site == "profession" else ""
-    text = prompt("scout", site_name=names[crawler.site], preferences=preferences, site_help=SITE_HELP[crawler.site], yields=yields or "(no searches yet)",
+    text = prompt("scout", site_name=names[crawler.site], preferences=preferences, site_help=site_help(crawler.site, crawler.location), yields=yields or "(no searches yet)",
                   max_jobs=str(crawler.max_jobs - crawler.opened), extra_queries=extra, depth=DEPTH[crawler.site])
     allowed = [f"mcp__{crawler.site}__search", f"mcp__{crawler.site}__open_jobs"]
     mcp = {crawler.site: create_sdk_mcp_server(name=crawler.site, tools=scout_tools(crawler, run_log, gate_context, scout_stop))}
@@ -253,7 +265,8 @@ async def grade(base: str, preferences: str, feedback: str, jobs: list[dict], lo
 
 # Company researcher
 
-async def research_company(name: str, location: str, log=print) -> tuple[dict, float]:
-    """Web research on one employer. The prompt holds only the name and city from the posting."""
-    text = prompt("company", company=name, location=location or "Hungary")
+async def research_company(name: str, job_location: str | None, location: Location, log=print) -> tuple[dict, float]:
+    """Web research on one employer. The prompt holds only the name, the city from the posting and the user's country."""
+    registries = prompt("company_registries_hungary").strip() if location.is_hungary else ""
+    text = prompt("company", company=name, location=job_location or location.label, country=location.country, registries=registries)
     return await ask(text, COMPANY, effort="medium", budget_usd=1.0, tools=["WebSearch", "WebFetch"], max_turns=25, log=log)

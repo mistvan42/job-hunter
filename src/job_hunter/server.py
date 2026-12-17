@@ -3,15 +3,16 @@ import asyncio
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
-from job_hunter import crawler, runner
+from job_hunter import crawler, first_run, runner
 from job_hunter.utils import profile_utils as profile
 from job_hunter.utils import store_utils as store
+from job_hunter.utils.location_utils import Location
 
 STATIC = Path(__file__).parent / "static"
 STATUSES = {"applied", "interesting", "not_interested"}
@@ -36,6 +37,35 @@ async def run_in_background(run: runner.Run) -> None:
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html")
+
+
+# First-run setup
+
+class LocationInput(BaseModel):
+    city: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
+    country: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class Setup(BaseModel):
+    location: LocationInput | None = None
+    experience: str = ""
+    preferences: dict[str, str] = {}  # section -> one insight per line
+
+
+@app.get("/api/setup")
+def get_setup():
+    return {"missing": first_run.missing_setup(), "location": store.load_location()}
+
+
+@app.post("/api/setup")
+def save_setup(s: Setup):
+    first_run.save_setup(Location(**s.location.model_dump()) if s.location else None, s.experience, s.preferences)
+    return get_setup()
+
+
+def require_setup() -> None:
+    if missing := first_run.missing_setup():
+        raise HTTPException(409, "finish the setup first: " + ", ".join(m.label.lower() for m in missing))
 
 
 # Jobs and feedback
@@ -124,6 +154,7 @@ async def profiler_call(label: str, coro):
 
 @app.post("/api/proposals/{n}/revise")
 async def revise(n: int):
+    require_setup()
     proposal_or_404(n)
     proposal, _ = await profiler_call(f"revising proposal {n}", runner.revise_proposal(n))
     return proposal | {"review": store.load_review(n)}
@@ -144,6 +175,7 @@ class ProfileEdit(BaseModel):
 @app.post("/api/profile/edit")
 def edit_profile(e: ProfileEdit):
     """The user changes their preferences directly, without a proposal."""
+    require_setup()
     if e.op != "drop" and not e.text.strip():
         raise HTTPException(400, "the insight needs text")
     try:
@@ -173,6 +205,7 @@ def dismiss(n: int):
 @app.post("/api/proposals")
 async def new_proposal():
     """Update the profile from feedback now, without a hunt."""
+    require_setup()
     if store.open_proposal():
         raise HTTPException(400, "review or dismiss the open proposal first")
     proposal, _ = await profiler_call("drafting a proposal", runner.make_proposal(None))
@@ -197,15 +230,16 @@ class RunRequest(BaseModel):
 
 @app.get("/api/run-settings")
 def run_settings():
-    return runner.load_settings() | {"max_pages": runner.PAGES}
+    return runner.load_settings() | {"max_pages": {s: runner.PAGES[s] for s in crawler.sites_for(store.load_location())}}
 
 
 @app.post("/api/runs")
 async def start_run(req: RunRequest):
     if run_active():
         raise HTTPException(409, f"run {active['run'].n} is still going")
+    require_setup()
     cfg = req.settings
-    cfg.pages = {site: max(1, min(cfg.pages[site], runner.PAGES[site])) for site in runner.PAGES}  # the safe per-run maximum stays in code
+    cfg.pages = {site: max(1, min(cfg.pages.get(site, limit), limit)) for site, limit in runner.PAGES.items()}  # the safe per-run maximum stays in code
     store.write_json(store.RUN_SETTINGS, cfg.model_dump())
     run = runner.Run(mode=req.mode, headless=req.headless, sites=cfg.sites, pages=cfg.pages, scout_rise=cfg.scout_rise, scout_cap=cfg.scout_cap, signed_in=cfg.signed_in)
     active["run"], active["task"] = run, asyncio.create_task(run_in_background(run))
@@ -253,7 +287,7 @@ def get_run(n: int):
 @app.get("/api/sites")
 def sites():
     out = {}
-    for site in crawler.SITES:
+    for site in crawler.sites_for(store.load_location()):
         session = store.SESSIONS / f"{site}.json"
         state = crawler.site_state(site)
         out[site] = {"session": session.exists(), "session_saved": datetime.fromtimestamp(session.stat().st_mtime, timezone.utc).isoformat(timespec="seconds") if session.exists() else None,
