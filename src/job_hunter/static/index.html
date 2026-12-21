@@ -202,6 +202,7 @@ function renderSetup() {
       ${PREFERENCE_BOXES.map(([name, hint]) => `<div class="sub"><b>${name}</b></div><textarea data-section="${name}" rows="3" placeholder="${esc(hint)}"></textarea>`).join("")}</div>` : ""}
     <div class="row">${form ? `<button class="btn primary" onclick="saveSetup()">Save</button>` : ""} <button class="btn" onclick="load('setup')">Check again</button></div>`
     : `<div class="card">All set. Press <b>Run</b> to start the first search. Signing in to the sites (left) is optional.</div>`;
+  if ($("#draftStatus")) pollDraft();  // files uploaded before a reload or redraw are still the server's
 }
 
 // Filling the form from documents: the server drafts, the user edits and saves
@@ -210,7 +211,8 @@ const documentCard = () => `<div class="card"><h4>Fill from your documents (opti
     ondrop="this.classList.remove('over'); draftFromFiles(event.dataTransfer.files)">
     Drop your resume, cover letter or notes here, or click to choose. PDF or text files, several at once.
     <input type="file" multiple hidden onchange="draftFromFiles(this.files); this.value=''"></label>
-  <p class="muted" id="draftStatus">Claude reads them and fills the fields below. Nothing is saved until you press Save.</p></div>`;
+  <ul id="draftFiles"></ul>
+  <p class="muted" id="draftStatus">Claude reads all your files together and fills the fields below. Nothing is saved until you press Save.</p></div>`;
 
 const base64 = file => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -222,25 +224,33 @@ const base64 = file => new Promise((resolve, reject) => {
 async function draftFromFiles(fileList) {
   const files = await Promise.all([...fileList].map(async f => ({ name: f.name, content: await base64(f) })));
   if (!files.length) return;
-  await api("/api/setup/draft", { files });
-  $("#draftStatus").textContent = `Reading ${files.map(f => f.name).join(", ")}… about a minute. You can keep typing.`;
-  pollDraft();
+  showDraft(await api("/api/setup/draft", { files, form: setupForm() }));
 }
 
-async function pollDraft() {
-  const state = await api("/api/setup/draft");
-  if (state.status === "running") return setTimeout(pollDraft, 2000);
+const setupBoxes = () => [...document.querySelectorAll("#city, #country, #experience, [data-section]")];
+const setupForm = () => ({ city: $("#city")?.value || "", country: $("#country")?.value || "", experience: $("#experience")?.value || "",
+  preferences: Object.fromEntries([...document.querySelectorAll("[data-section]")].map(t => [t.dataset.section, t.value])) });
+
+async function pollDraft() { showDraft(await api("/api/setup/draft")); }
+
+// The draft was merged from the form as it was sent, so the fields are locked until it replaces them.
+function showDraft(state) {
+  if (!$("#draftStatus")) return;
+  const running = state.status === "running";
+  $("#draftFiles").innerHTML = state.files.map(name => `<li>${esc(name)}</li>`).join("");
+  setupBoxes().forEach(box => box.readOnly = running);
   if (state.status === "done") fillSetup(state.draft);
-  if ($("#draftStatus")) $("#draftStatus").textContent = state.status === "done"
-    ? "Filled in what the documents say. Check and edit it, then press Save." : `That did not work: ${state.error}`;
+  if (state.status !== "none") $("#draftStatus").textContent = running ? "Reading your files… about a minute. The fields are locked meanwhile."
+    : state.status === "done" ? "Filled in from these files. Check and edit it, then press Save." : `That did not work: ${state.error}`;
+  if (running) setTimeout(pollDraft, 2000);
 }
 
-// Never replaces what the user typed: an empty field is filled, a text box gets the suggestion below.
 function fillSetup(draft) {
-  if ($("#country") && !$("#country").value && !$("#city").value) { $("#city").value = draft.city; $("#country").value = draft.country; }
-  const append = (box, text) => { if (box && text) box.value = [box.value.trim(), text].filter(Boolean).join("\n"); };
-  append($("#experience"), draft.experience);
-  document.querySelectorAll("[data-section]").forEach(box => append(box, draft.preferences[box.dataset.section]));
+  const fill = (box, text) => { if (box && text) box.value = text; };
+  fill($("#city"), draft.city);
+  fill($("#country"), draft.country);
+  fill($("#experience"), draft.experience);
+  document.querySelectorAll("[data-section]").forEach(box => fill(box, draft.preferences[box.dataset.section]));
 }
 
 // A file dropped beside the box must not make the browser leave the page and lose what was typed.
@@ -248,7 +258,7 @@ function fillSetup(draft) {
 ["dragover", "drop"].forEach(type => window.addEventListener(type, e => e.preventDefault()));
 
 async function saveSetup() {
-  const preferences = Object.fromEntries([...document.querySelectorAll("[data-section]")].map(t => [t.dataset.section, t.value]));
+  const { preferences } = setupForm();
   await api("/api/setup", { location: $("#country") ? locationInput() : null, experience: $("#experience")?.value || "", preferences });
   await load();
   toast("Saved");

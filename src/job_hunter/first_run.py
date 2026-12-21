@@ -39,9 +39,9 @@ def missing_setup() -> tuple[Missing, ...]:
     return tuple(item for done, item in checks if not done)
 
 
-async def draft_setup(documents: str) -> dict:
-    """What the setup view can fill in from the documents' text. Nothing is saved: the user edits it first."""
-    draft, _ = await agents.draft_setup(documents)
+async def draft_setup(documents: str, form: dict) -> dict:
+    """The setup view's fields, merged from all documents and what the form holds. Nothing is saved."""
+    draft, _ = await agents.draft_setup(documents, json.dumps(form, ensure_ascii=False, indent=1))
     boxes = {"Search": "search", "Must have": "must_have", "Wants": "wants", "Avoids": "avoids"}
     return {key: draft[key] for key in ("city", "country", "experience")} | {
         "preferences": {section: draft[field] for section, field in boxes.items()}}

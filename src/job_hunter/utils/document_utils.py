@@ -27,13 +27,8 @@ def extract_text(name: str, content: bytes) -> str:
     return text.strip()
 
 
-def combine_documents(documents: list[tuple[str, bytes]]) -> str:
-    """Every (name, content) as one text, each part headed by its file name."""
-    parts, chars = [], 0
-    for name, content in documents:
-        text = extract_text(name, content)
-        chars += len(text)
-        if chars > DOCUMENTS_MAX_CHARS:
-            raise UnreadableDocument(f"{name}: too long, the documents together may have {DOCUMENTS_MAX_CHARS} characters")
-        parts.append(f"### {name}\n\n{text}")
-    return "\n\n".join(parts)
+def combine_documents(texts: dict[str, str]) -> str:
+    """The texts of all documents as one, each part headed by its file name."""
+    if sum(map(len, texts.values())) > DOCUMENTS_MAX_CHARS:
+        raise UnreadableDocument(f"{', '.join(texts)}: too long, the documents together may have {DOCUMENTS_MAX_CHARS} characters")
+    return "\n\n".join(f"### {name}\n\n{text}" for name, text in texts.items())

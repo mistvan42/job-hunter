@@ -148,9 +148,9 @@ async def revise(base: str, preferences: str, entries: list[dict], history: str,
 
 # Setup drafter
 
-async def draft_setup(documents: str, log=print) -> tuple[dict, float]:
-    """The setup form's fields, drafted from the text of the user's own documents."""
-    return await ask(prompt("setup_draft", documents=documents), DRAFT, effort="medium", budget_usd=1.0, log=log)
+async def draft_setup(documents: str, form: str, log=print) -> tuple[dict, float]:
+    """The setup form's fields, drafted from the text of the user's own documents and what the form holds."""
+    return await ask(prompt("setup_draft", documents=documents, form=form), DRAFT, effort="medium", budget_usd=1.0, log=log)
 
 
 # Scout

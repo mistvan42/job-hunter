@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from job_hunter import agents, first_run
+from job_hunter import agents, first_run, server
 from job_hunter.utils import store_utils as store
 from tests.test_setup import client, fresh_clone  # noqa: F401  (fixtures)
 
@@ -30,8 +30,14 @@ def pdf(text: str) -> bytes:
     return out + b"xref\n0 6\n0000000000 65535 f \n%strailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (table, len(out))
 
 
-def upload(client, *files: tuple[str, bytes]):
-    return client.post("/api/setup/draft", json={"files": [{"name": n, "content": base64.b64encode(c).decode()} for n, c in files]})
+def upload(client, *files: tuple[str, bytes], form: dict | None = None):
+    return client.post("/api/setup/draft", json={"files": [{"name": n, "content": base64.b64encode(c).decode()} for n, c in files], "form": form or {}})
+
+
+@pytest.fixture(autouse=True)
+def no_uploads_yet():
+    server.setup_documents.clear()
+    server.setup_drafts.clear()
 
 
 def finished(client) -> dict:
@@ -81,6 +87,38 @@ def test_an_unreadable_document_is_refused(client, prompts, name, content, said)
     assert refused.status_code == 422
     assert said in refused.json()["detail"] and name in refused.json()["detail"]
     assert not prompts
+
+
+def test_every_draft_is_based_on_all_files_so_far_and_the_form(client, prompts):  # noqa: F811
+    upload(client, ("resume.txt", b"Staff nurse."))
+    finished(client)
+    upload(client, ("letter.txt", b"Day shifts please."), form={"experience": "Typed by hand.", "preferences": {"Wants": "A small team"}})
+    assert finished(client)["files"] == ["resume.txt", "letter.txt"]
+    for part in ("Staff nurse.", "Day shifts please.", "Typed by hand.", "A small team"):
+        assert part in prompts[1]
+
+
+def test_a_file_uploaded_again_replaces_its_earlier_text(client, prompts):  # noqa: F811
+    upload(client, ("resume.txt", b"Old version."))
+    finished(client)
+    upload(client, ("resume.txt", b"New version."))
+    assert finished(client)["files"] == ["resume.txt"]
+    assert "New version." in prompts[1] and "Old version." not in prompts[1]
+
+
+@pytest.mark.parametrize("content", [b"  ", b"a" * 99_999])
+def test_a_refused_upload_keeps_the_earlier_files(client, prompts, content):  # noqa: F811
+    upload(client, ("resume.txt", b"Nurse."))
+    finished(client)
+    assert upload(client, ("more.txt", content)).status_code == 422
+    assert client.get("/api/setup/draft").json()["files"] == ["resume.txt"]
+
+
+def test_saving_the_setup_forgets_the_uploads(client, prompts):  # noqa: F811
+    upload(client, ("resume.txt", b"Nurse."))
+    finished(client)
+    client.post("/api/setup", json={})
+    assert client.get("/api/setup/draft").json() == {"status": "none", "files": []}
 
 
 def test_no_files_is_refused(client, prompts):  # noqa: F811

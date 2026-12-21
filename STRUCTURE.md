@@ -85,13 +85,18 @@ has written is never overwritten.
 
 **Filling the form from documents.** The user can drop PDF or text files on
 the setup view. The server turns them into text at once (so a bad file is
-refused with its name), then a background task asks an agent to sort the text
-into the form's fields; the view polls and fills them in. The draft only fills
+refused with its name), then a background task asks an agent to write the
+form's fields from all files uploaded so far and what the form holds; the view
+lists the files, polls, and replaces the fields. Redrafting from everything lets
+overlapping documents merge, where appending one draft after another repeated
+them. The fields are locked while the agent works, so no typing is overwritten. The draft only fills
 the form: nothing is written until the user saves, so the experience file stays
 theirs. Positive: PDFs and text files reach the agent the same way, the reading
 is testable offline, and the agent copes with jumbled layouts. Negative: scanned
-PDFs have no text and are refused. The files are not stored, and the draft lives
-only in the server's memory.
+PDFs have no text and are refused, and an upload can't be taken back short of a
+restart. A point the user deleted can return with the next upload. The files are
+not stored: their text and the draft live in the server's memory until the setup
+is saved.
 
 The location is one stored value, passed into the crawler, the scout and the
 company researcher. Each site says which locations it serves
@@ -337,7 +342,7 @@ ClaudeAgentOptions(
 | scout (one per site, medium effort) | preferences, site help, the site's query results, job budget | in-process MCP `search`, `open_jobs` (`create_sdk_mcp_server`) | a short summary |
 | gate (Haiku, per opened job) | base, Must have / Avoids / Open questions, the job text | none | keep or drop + one-line reason |
 | grader (batches of 6, 3 at a time) | base, preferences, the last 30 reactions, job texts, a one-line company brief | none | fit 1–10, why, risks, unknown, research, remote, wildcard |
-| setup drafter (setup view) | the text of the user's documents | none | the setup form's fields (JSON schema) |
+| setup drafter (setup view) | the text of all uploaded documents, what the form holds | none | the setup form's fields (JSON schema) |
 | company (3 at a time) | **only** the employer's name, city and country | built-in `WebSearch`, `WebFetch` | company facts (JSON schema), Yahoo ticker |
 
 - **Why the SDK:** the app owns the run in Python: progress in the web page,
