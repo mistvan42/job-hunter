@@ -18,14 +18,15 @@ job-hunter/
 ├── data/                      # jobs/, companies/, proposals/, runs/, guest/, sessions/ (secret), feedback.json, site_state.json, profile-log.md
 ├── src/job_hunter/
 │   ├── cli.py                 # job-hunter serve | run | companies | login | status
-│   ├── first_run.py           # what a new user still has to provide (Claude sign-in, Chrome, location, profile) and saving it
+│   ├── first_run.py           # what a new user still has to provide (Claude sign-in, Chrome, location, profile), drafting it from their documents, saving it
 │   ├── server.py              # FastAPI: jobs, companies, feedback, proposals + review, runs, sites
 │   ├── runner.py              # one run: proposal → wait for review → scouts → dedupe → companies → grade → report
-│   ├── agents.py              # Agent SDK calls: profiler, reviser, scout (with paced tools), gate (Haiku), grader, company researcher; five-hour usage
+│   ├── agents.py              # Agent SDK calls: profiler, reviser, scout (with paced tools), gate (Haiku), grader, company researcher, setup drafter; five-hour usage
 │   ├── crawler.py             # paced Chrome access, retries and block handling, page budgets, sign-in flow (`sign_in`: plain Chrome + `import_session`, whose check window shows a notice that it closes by itself)
-│   ├── prompts/               # profiler.md, scout.md, gate.md, grader.md, company.md
+│   ├── prompts/               # profiler.md, scout.md, gate.md, grader.md, company.md, setup_draft.md
 │   ├── static/index.html      # the web app (vanilla JS, one file): Jobs, Profile, Runs views + a Sites pane on the left (status and sign-in only; the sources are chosen in the Run dialog)
 │   └── utils/
+│       ├── document_utils.py  # the text of the user's PDF or text files
 │       ├── location_utils.py  # Location (city, country): the search area, checked against an offline place list
 │       ├── store_utils.py     # JSON files, duplicates (match_key), company_key, feedback, proposals, runs
 │       ├── company_utils.py   # revenue per employee (group / Hungarian entity) with its basis; one-line brief for the grader
@@ -81,6 +82,21 @@ missing; the web app shows it in a Setup view, and runs and profiler calls are
 refused until the list is empty (the CLI prints the same list). The view writes
 the experience and preferences files only when they don't exist: what the user
 has written is never overwritten.
+
+**Filling the form from documents.** The user can drop PDF or text files on
+the setup view. The server turns them into text at once (so a bad file is
+refused with its name), then a background task asks an agent to write the
+form's fields from all files uploaded so far and what the form holds; the view
+lists the files, polls, and replaces the fields. Redrafting from everything lets
+overlapping documents merge, where appending one draft after another repeated
+them. The fields are locked while the agent works, so no typing is overwritten. The draft only fills
+the form: nothing is written until the user saves, so the experience file stays
+theirs. Positive: PDFs and text files reach the agent the same way, the reading
+is testable offline, and the agent copes with jumbled layouts. Negative: scanned
+PDFs have no text and are refused, and an upload can't be taken back short of a
+restart. A point the user deleted can return with the next upload. The files are
+not stored: their text and the draft live in the server's memory until the setup
+is saved.
 
 The location is one stored value, passed into the crawler, the scout and the
 company researcher. Each site says which locations it serves
@@ -326,6 +342,7 @@ ClaudeAgentOptions(
 | scout (one per site, medium effort) | preferences, site help, the site's query results, job budget | in-process MCP `search`, `open_jobs` (`create_sdk_mcp_server`) | a short summary |
 | gate (Haiku, per opened job) | base, Must have / Avoids / Open questions, the job text | none | keep or drop + one-line reason |
 | grader (batches of 6, 3 at a time) | base, preferences, the last 30 reactions, job texts, a one-line company brief | none | fit 1–10, why, risks, unknown, research, remote, wildcard |
+| setup drafter (setup view) | the text of all uploaded documents, what the form holds | none | the setup form's fields (JSON schema) |
 | company (3 at a time) | **only** the employer's name, city and country | built-in `WebSearch`, `WebFetch` | company facts (JSON schema), Yahoo ticker |
 
 - **Why the SDK:** the app owns the run in Python: progress in the web page,

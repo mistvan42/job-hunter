@@ -75,7 +75,9 @@ uv run job-hunter serve
 
 The app shows what is still missing: a Claude sign-in or Chrome, where you are
 looking (city and country), your experience and what you want next. **Run** is
-enabled once that is done. What you type is saved under `private/`, which git
+enabled once that is done. You can drop your resume, cover letter or other PDF or
+text files on the setup page: Claude fills the fields from them for you to edit
+(scanned PDFs have no text to read). What you save is stored under `private/`, which git
 ignores; [profile/](profile/) holds made-up examples.
 
 > [!NOTE]

@@ -7,11 +7,12 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import Base64Bytes, BaseModel, Field
 
 from job_hunter import crawler, first_run, runner
 from job_hunter.utils import profile_utils as profile
 from job_hunter.utils import store_utils as store
+from job_hunter.utils.document_utils import UnreadableDocument, combine_documents, extract_text
 from job_hunter.utils.location_utils import countries, parse_location
 
 STATIC = Path(__file__).parent / "static"
@@ -20,6 +21,8 @@ STATUSES = {"applied", "interesting", "not_interested"}
 app = FastAPI(title="job-hunter")
 signins: dict[str, asyncio.Task] = {}  # sign-in windows, by site
 active: dict = {"run": None, "task": None, "busy": None}  # the one run that may be going, and a busy profiler call
+setup_drafts: dict[str, asyncio.Task] = {}  # "latest": the newest draft of the setup form, kept in memory only
+setup_documents: dict[str, str] = {}  # file name -> text of everything uploaded for it, in memory until the setup is saved
 
 
 def run_active() -> runner.Run | None:
@@ -64,7 +67,58 @@ def save_setup(s: Setup):
     except ValueError as err:
         raise HTTPException(422, str(err))
     first_run.save_setup(location, s.experience, s.preferences)
+    setup_documents.clear()
+    setup_drafts.clear()
     return get_setup()
+
+
+class Document(BaseModel):
+    name: str
+    content: Base64Bytes
+
+
+class SetupForm(BaseModel):
+    """What the form holds; a field it doesn't show is left out."""
+    city: str = ""
+    country: str = ""
+    experience: str = ""
+    preferences: dict[str, str] = {}
+
+
+class Documents(BaseModel):
+    files: list[Document] = Field(min_length=1)
+    form: SetupForm = SetupForm()
+
+
+@app.post("/api/setup/draft")
+async def start_setup_draft(d: Documents):
+    """Read the documents now, so a bad file is refused at once; the agent then drafts in the background."""
+    if (latest := setup_drafts.get("latest")) and not latest.done():
+        raise HTTPException(409, "the last documents are still being read")
+    if any(m.key == "claude" for m in first_run.missing_setup()):
+        raise HTTPException(409, "sign in to Claude first")
+    try:
+        documents = setup_documents | {f.name: extract_text(f.name, f.content) for f in d.files}
+        text = combine_documents(documents)
+    except UnreadableDocument as err:
+        raise HTTPException(422, str(err))
+    setup_documents.update(documents)
+    setup_drafts["latest"] = asyncio.create_task(first_run.draft_setup(text, d.form.model_dump()))
+    return await get_setup_draft()
+
+
+@app.get("/api/setup/draft")
+async def get_setup_draft():
+    """The newest draft and the files it is based on."""
+    files = {"files": list(setup_documents)}
+    task = setup_drafts.get("latest")
+    if not task:
+        return files | {"status": "none"}
+    if not task.done():
+        return files | {"status": "running"}
+    if error := task.exception():
+        return files | {"status": "failed", "error": str(error)}
+    return files | {"status": "done", "draft": task.result()}
 
 
 def require_setup() -> None:

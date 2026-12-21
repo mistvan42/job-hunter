@@ -1,4 +1,4 @@
-"""The Claude Agent SDK agents: profiler, reviser, scout, grader, company researcher.
+"""The Claude Agent SDK agents: profiler, reviser, scout, grader, company researcher, setup drafter.
 
 Agents get no files and no shell: everything they need is in the prompt, the scout's only tools are the
 paced crawler functions below, and the company researcher has only web search and fetch (its prompt holds
@@ -51,6 +51,10 @@ GRADES = {"type": "object", "additionalProperties": False, "required": ["grades"
 
 GATE = {"type": "object", "additionalProperties": False, "required": ["keep", "reason"],
         "properties": {"keep": {"type": "boolean"}, "reason": {"type": "string", "description": "one short line"}}}
+
+DRAFT_FIELDS = ("city", "country", "experience", "search", "must_have", "wants", "avoids")
+DRAFT = {"type": "object", "additionalProperties": False, "required": list(DRAFT_FIELDS),
+         "properties": {name: {"type": "string"} for name in DRAFT_FIELDS}}
 
 NUM, TEXT = {"type": ["number", "null"]}, {"type": ["string", "null"]}
 FIGURE = {"type": "object", "additionalProperties": False, "required": ["value", "year", "basis", "source"],
@@ -140,6 +144,13 @@ async def revise(base: str, preferences: str, entries: list[dict], history: str,
             "comment shows the change should not be made.\n\n" + json.dumps(entries, ensure_ascii=False, indent=1))
     text = prompt("profiler", base=base, preferences=preferences, evidence="(see the comments below)", history=history or "(none)", task=task)
     return await ask(text, REVISION, effort="high", budget_usd=1.0, log=log)
+
+
+# Setup drafter
+
+async def draft_setup(documents: str, form: str, log=print) -> tuple[dict, float]:
+    """The setup form's fields, drafted from the text of the user's own documents and what the form holds."""
+    return await ask(prompt("setup_draft", documents=documents, form=form), DRAFT, effort="medium", budget_usd=1.0, log=log)
 
 
 # Scout
