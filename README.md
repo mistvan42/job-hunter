@@ -18,12 +18,21 @@ board). Adding another source should be pretty straightforward with Playwright.
 I know this is web scraping, but until LinkedIn and other providers make their
 websites accessible to agents, this will be the way.
 
-> [!WARNING]
-> LinkedIn's terms do not allow automated access, and a site may restrict your
-> account. The app is paced slowly and stops when a site refuses it, which
-> lowers the risk but does not remove it. Searches are logged out unless you
-> choose otherwise, but once you sign in, a run also opens your saved and
-> recommended jobs with your account. Use it at your own risk.
+> [!NOTE]
+> **A note to LinkedIn.** This is a personal job search tool. It reads a few
+> postings an hour, one page at a time, waits 35–45 seconds between pages,
+> and stops as soon as the site refuses it. It never applies, messages or
+> connects. Job searching is work an agent can do well, and people are
+> already handing it to agents. We'd like LinkedIn to offer an official,
+> agent-friendly way to do it (an API, or a documented way for a person's
+> agent to read postings). We would switch to it right away.
+>
+> **A gentle warning to users.** Until then, this may go against LinkedIn's
+> terms of use, and LinkedIn may restrict your account. The slow pacing and
+> the stop on refusal lower that risk but do not remove it. Searches are
+> logged out unless you choose otherwise. If you sign in, a run also opens
+> your saved and recommended jobs with your account. Please decide for
+> yourself, and go easy on the site.
 
 ## How it works
 

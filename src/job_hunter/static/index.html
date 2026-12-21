@@ -544,7 +544,7 @@ async function startRun(mode) {
   $("#optionsForm").innerHTML = `<h2>Run options</h2>
     <h4>Sources</h4>${Object.keys(cfg.max_pages).map(k => `<label><input type="checkbox" name="site" value="${k}" ${cfg.sites.includes(k) ? "checked" : ""}> ${siteName(k)}
       <input type="number" name="pages-${k}" min="1" max="${cfg.max_pages[k]}" value="${Math.min(cfg.pages[k], cfg.max_pages[k])}" title="New jobs the scout may open (max ${cfg.max_pages[k]}); searches and jobs you already have are free"> <span class="muted">new jobs</span></label>`).join("")}
-    <label title="Uses your saved LinkedIn session for the searches and job pages: more complete and fewer refusals, but the pages load on your own account, paced 20-30 s apart. A refusal stops the site."><input type="checkbox" name="signed_in" ${cfg.signed_in ? "checked" : ""}> Search signed in <span class="muted">(LinkedIn, uses my account)</span></label>
+    <label title="Uses your saved LinkedIn session for the searches and job pages: more complete and fewer refusals, but the pages load on your own account, paced 35-45 s apart. A refusal stops the site."><input type="checkbox" name="signed_in" ${cfg.signed_in ? "checked" : ""}> Search signed in <span class="muted">(LinkedIn, uses my account)</span></label>
     <h4>Token limit (five-hour usage)</h4>
     <label>Stop after a rise of <input type="number" name="rise" min="1" max="100" value="${pct(cfg.scout_rise)}"> %</label>
     <label>Never above <input type="number" name="cap" min="1" max="100" value="${pct(cfg.scout_cap)}"> %</label>
