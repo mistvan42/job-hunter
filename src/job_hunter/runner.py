@@ -45,7 +45,7 @@ def feedback_lines(limit: int = 30) -> str:
     for job_id, f in feedback:
         job = store.load_job(job_id) or {}
         grade = job.get("grade") or {}
-        lines.append(f"- {job_id} | {job.get('title')} | {job.get('company')} | {job.get('location')}"
+        lines.append(f"- {job_id} | {job.get('title')} | {store.employer_label(job)} | {job.get('location')}"
                      f" | predicted {grade.get('fit', '?')} ({grade.get('why', '')})"
                      f" | user: {f['status']}" + (f", score {f['score']}" if f.get("score") else "")
                      + (f", reason: {f['reason']}" if f.get("reason") else ""))
@@ -66,7 +66,7 @@ def evidence_since(since: str | None) -> str:
                      + agents.job_brief(job, max_chars=1500))
     saved = [j for j in store.load_jobs() if j.get("saved_on_platform") and j["id"] not in store.load_feedback()]
     if saved:
-        lines.append("### Saved on the platforms by the user (no reason given)\n" + "\n".join(f"- {j['id']} | {j['title']} | {j['company']}" for j in saved))
+        lines.append("### Saved on the platforms by the user (no reason given)\n" + "\n".join(f"- {j['id']} | {j['title']} | {store.employer_label(j)}" for j in saved))
     if table := yields.yield_table(query_yields()):
         lines.append("### How the searches did (all sites; opened = jobs opened, kept = passed the gate)\n" + table)
     return "\n\n".join(lines)
@@ -324,7 +324,7 @@ class Run:
             self.log(f"{site}: searching logged out ({reason})")
         c = crawler.Crawler(site, browser, self.pages[site], self.n, self.headless, self.location, log=self.log, signed_search=not reason)
         try:
-            await self.open_picks(c, site_log)
+            await self.open_picks(c, site_log, gate_context)
             if not c.stopped:
                 summary, cost = await agents.scout(c, prefs_text, gate_context, site_yields(site), site_log, self.scout_stop, log=self.log)
                 self.add_cost(cost + site_log.get("cost_usd", 0))  # the scout's gate calls
@@ -337,7 +337,8 @@ class Run:
             self.log(f"{site}: ERROR {site_log['error']}")
         site_log["pages"], site_log["opened_jobs"] = c.pages, c.opened
 
-    async def open_picks(self, c: crawler.Crawler, site_log: dict) -> None:
+    async def open_picks(self, c: crawler.Crawler, site_log: dict, gate_context: str) -> None:
+        """Save new jobs from the user's picks. The check only names their employer: the user chose them."""
         picks = await c.picks()
         site_log["picks"] = {k: len(v) for k, v in picks.items()}
         saved = set(picks.get("saved", []))
@@ -346,11 +347,15 @@ class Run:
         new = [j for j in [*picks.get("saved", []), *picks.get("recommended", [])] if j not in store.known_ids()]
         for job_id in list(dict.fromkeys(new))[:PICKS_TO_OPEN]:
             try:
-                await c.open_job(job_id, source=f"picks:{c.site}", saved=job_id in saved)
+                job = await c.open_job(job_id, source=f"picks:{c.site}", saved=job_id in saved)
             except crawler.PageBudget:
                 break
             except crawler.PageFailed:
                 continue
+            if job:
+                verdict, cost = await agents.gate(job, gate_context, log=self.log)
+                store.update_job(job_id, store.employer_fields(job, verdict["employer"]))
+                self.add_cost(cost)
 
     async def company_step(self) -> None:
         self.status("researching")
@@ -397,7 +402,7 @@ class Run:
                      key=lambda j: -j["grade"]["fit"])[:5]
         lines = [f"{len(new)} new jobs, {self.state['graded']} graded, ${self.state['cost_usd']:.2f}."]
         if top:
-            lines.append("Top picks: " + "; ".join(f"{j['title']} at {j['company']} ({j['grade']['fit']})" for j in top) + ".")
+            lines.append("Top picks: " + "; ".join(f"{j['title']} at {store.employer_label(j)} ({j['grade']['fit']})" for j in top) + ".")
         if check := prediction_check():
             lines.append(check)
         return " ".join(lines)

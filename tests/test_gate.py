@@ -31,7 +31,8 @@ def gated(monkeypatch):
     async def ask(text, schema=None, model=agents.MODEL, **kw):
         calls.append({"text": text, "model": model})
         keep = "C++" not in text.split("## The posting")[1]
-        return {"keep": keep, "reason": "fits" if keep else "C++/RDMA networking, not Python LLM work"}, 0.001
+        employer = "Globex" if "behalf of Globex" in text else "Acme"
+        return {"keep": keep, "reason": "fits" if keep else "C++/RDMA networking, not Python LLM work", "employer": employer}, 0.001
 
     monkeypatch.setattr(agents, "ask", ask)
     return calls
@@ -90,7 +91,7 @@ def test_a_failing_pick_does_not_end_the_picks():
             self.opened.append(job_id)
 
     c = Picky()
-    asyncio.run(runner.Run().open_picks(c, {}))
+    asyncio.run(runner.Run().open_picks(c, {}, CONTEXT))
     assert c.opened == ["ph-2"]
 
 
@@ -124,3 +125,31 @@ def test_profiler_evidence_holds_the_search_yields():
     store.save_job({"id": "ph-1", "found_by": {"site": "profession", "query": {"keywords": "rag pipelines"}, "run": 1}, "screen": {"keep": False, "reason": "x"}})
     evidence = runner.evidence_since(None)
     assert "How the searches did" in evidence and "profession | keywords=rag pipelines" in evidence
+
+
+ON_BEHALF = {"id": "ph-2", "site": "profession", "title": "LLM Engineer", "company": "Acme", "description": "On behalf of Globex we seek"}
+
+
+def test_the_check_stores_the_real_employer(gated):
+    store.save_job(ON_BEHALF)
+    text, _ = open_jobs(["ph-2"])
+    job = store.load_job("ph-2")
+    assert job["company"] == "Globex" and job["posted_by"] == "Acme" and "employer" not in job["screen"]
+    assert "ph-2: kept | LLM Engineer | Globex (via Acme)" in text
+
+
+def test_picks_get_an_employer_but_are_never_screened(gated, monkeypatch):
+    class Picks(FakeCrawler):
+        async def picks(self):
+            return {"saved": ["ph-1"]}
+
+        async def open_job(self, job_id, source, saved=False):
+            job = ON_BEHALF | {"id": job_id, "title": "NVIDIA C++ networking"}  # the check would drop it
+            store.save_job(job)
+            return job
+
+    run = runner.Run()
+    asyncio.run(run.open_picks(Picks(), {}, CONTEXT))
+    job = store.load_job("ph-1")
+    assert job["company"] == "Globex" and job["posted_by"] == "Acme" and "screen" not in job
+    assert run.state["cost_usd"] == pytest.approx(0.001)

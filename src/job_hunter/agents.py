@@ -49,8 +49,13 @@ GRADES = {"type": "object", "additionalProperties": False, "required": ["grades"
                    "research": {"type": "string", "enum": ["none", "little", "some", "lots", "unknown"]},
                    "remote": {"type": "string"}, "wildcard": {"type": "boolean"}}}}}}
 
-GATE = {"type": "object", "additionalProperties": False, "required": ["keep", "reason"],
-        "properties": {"keep": {"type": "boolean"}, "reason": {"type": "string", "description": "one short line"}}}
+EMPLOYER = ("The company the person would work for. If the posting names a different company than the poster as the employer "
+            "(posted on its behalf), that company's name as written. If the poster is the employer, the poster's name exactly as given. "
+            "Null if the poster is a recruiter or intermediary and the client is not named. Clients, partners, parent groups and "
+            "products merely mentioned are not the employer. Never guess.")
+GATE = {"type": "object", "additionalProperties": False, "required": ["keep", "reason", "employer"],
+        "properties": {"keep": {"type": "boolean"}, "reason": {"type": "string", "description": "one short line"},
+                       "employer": {"type": ["string", "null"], "description": EMPLOYER}}}
 
 DRAFT_FIELDS = ("city", "country", "experience", "search", "must_have", "wants", "avoids")
 DRAFT = {"type": "object", "additionalProperties": False, "required": list(DRAFT_FIELDS),
@@ -187,7 +192,8 @@ def scout_tools(crawler: Crawler, run_log: dict, gate_context: str, scout_stop) 
     async def screen(job: dict) -> dict:
         """Gate one saved job; runs while the crawler waits before the next page."""
         verdict, cost = await gate(job, gate_context)
-        store.update_job(job["id"], {"screen": verdict | {"model": GATE_MODEL, "run": crawler.run, "at": store.now()}})
+        screened = {"keep": verdict["keep"], "reason": verdict["reason"], "model": GATE_MODEL, "run": crawler.run, "at": store.now()}
+        store.update_job(job["id"], store.employer_fields(job, verdict["employer"]) | {"screen": screened})
         run_log["cost_usd"] = run_log.get("cost_usd", 0) + cost
         return verdict
 
@@ -231,11 +237,11 @@ def scout_tools(crawler: Crawler, run_log: dict, gate_context: str, scout_stop) 
                 run_log.setdefault("opened", []).append(job_id)
                 if not job.get("screen") and not job.get("saved_on_platform"):  # the user's own picks and reopened jobs are not screened
                     gates[job_id] = asyncio.create_task(screen(job))
-            lines.append(f"{job_id}: " + (f"saved | {job['title']} | {job['company']}" if job else "no posting found"))
+            lines.append(f"{job_id}: " + (f"saved | {job['title']} | {store.employer_label(job)}" if job else "no posting found"))
         for job_id, verdict in zip(gates, await asyncio.gather(*gates.values())):
             i = next(i for i, line in enumerate(lines) if line.startswith(job_id + ":"))
             job = store.load_job(job_id)
-            lines[i] = f"{job_id}: {'kept' if verdict['keep'] else 'dropped'} | {job['title']} | {job['company']}" + ("" if verdict["keep"] else f" | {verdict['reason']}")
+            lines[i] = f"{job_id}: {'kept' if verdict['keep'] else 'dropped'} | {job['title']} | {store.employer_label(job)}" + ("" if verdict["keep"] else f" | {verdict['reason']}")
         return {"content": [{"type": "text", "text": "\n".join(lines) + f"\n({crawler.opened}/{crawler.max_jobs} new jobs opened)"}]}
 
     return [search, open_jobs]
@@ -252,7 +258,7 @@ async def scout(crawler: Crawler, preferences: str, gate_context: str, yields: s
 
 
 async def gate(job: dict, context: str, log=print) -> tuple[dict, float]:
-    """Keep or drop one opened job on a clear contradiction with the base, Must have and Avoids."""
+    """Keep or drop one opened job on a clear contradiction with the base, Must have and Avoids, and name its employer."""
     text = prompt("gate", context=context, job=job_brief(job, max_chars=4000))
     return await ask(text, GATE, effort="low", budget_usd=0.1, max_turns=1, model=GATE_MODEL, log=log)
 
@@ -260,7 +266,7 @@ async def gate(job: dict, context: str, log=print) -> tuple[dict, float]:
 # Grader
 
 def job_brief(job: dict, max_chars: int = 6000) -> str:
-    facts = {k: job.get(k) for k in ("title", "company", "location", "salary", "seniority", "employment", "posted", "posted_ago", "applicants", "remote")}
+    facts = {k: job.get(k) for k in ("title", "company", "posted_by", "location", "salary", "seniority", "employment", "posted", "posted_ago", "applicants", "remote")}
     facts = {k: v for k, v in facts.items() if v}
     if job.get("saved_on_platform"):
         facts["note"] = f"the user saved this job on {job['site']}"

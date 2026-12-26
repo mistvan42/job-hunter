@@ -200,3 +200,13 @@ def test_research_prompt_holds_only_name_and_city(monkeypatch):
     assert '"Globex Kft."' in seen["text"] and "Budapest" in seen["text"] and "{{" not in seen["text"]
     assert seen["tools"] == ["WebSearch", "WebFetch"] and seen["schema"] is agents.COMPANY
     assert "agent evaluation" not in seen["text"]  # nothing from the profile
+
+
+def test_an_unnamed_employer_is_not_researched(fakes):
+    job = {"id": "li-1", "company": None, "posted_by": "JobBoard", "title": "a", "found": "2026-11-01"}
+    assert asyncio.run(runner.research_companies([job], Location(city="Budapest", country="Hungary"))) == 0
+    assert fakes["research"] == []
+
+
+def test_the_grader_sees_who_posted_the_ad():
+    assert '"posted_by": "JobBoard"' in agents.job_brief({"id": "li-1", "title": "a", "posted_by": "JobBoard"})
