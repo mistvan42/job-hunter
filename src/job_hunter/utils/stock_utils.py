@@ -1,10 +1,18 @@
 """One year of weekly closing prices from Yahoo Finance's chart endpoint (only the ticker is sent)."""
 import json
+import time
 from datetime import datetime, timezone
+from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{}?range=1y&interval=1wk"
+RETRY_WAITS_S = (2, 8)  # before each further try of a request that failed in a passing way
+
+
+class StockUnavailable(Exception):
+    """Yahoo could not be reached or could not answer for now; a later try may work."""
 
 
 def parse(chart: dict, ticker: str) -> dict:
@@ -19,7 +27,16 @@ def parse(chart: dict, ticker: str) -> dict:
 
 
 def fetch(ticker: str) -> dict:
-    """Raises urllib.error.HTTPError for an unknown ticker (404) or a refusal."""
+    """Blocks while it waits and retries. Raises StockUnavailable if the passing failure outlasts the retries,
+    urllib.error.HTTPError for a refusal that would repeat (404: unknown ticker)."""
     request = Request(CHART.format(quote(ticker)), headers={"User-Agent": "Mozilla/5.0"})
-    with urlopen(request, timeout=20) as r:
-        return parse(json.load(r), ticker)
+    for wait in (*RETRY_WAITS_S, None):
+        try:
+            with urlopen(request, timeout=20) as r:
+                return parse(json.load(r), ticker)
+        except (OSError, HTTPException) as e:  # OSError covers HTTP errors, timeouts and dropped connections
+            if isinstance(e, HTTPError) and e.code != 429 and e.code < 500:
+                raise
+            if wait is None:
+                raise StockUnavailable(str(e)) from e
+            time.sleep(wait)
