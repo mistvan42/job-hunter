@@ -225,9 +225,13 @@ change (~$0.25 each).
 the agent only names the Yahoo ticker of the company or its listed
 parent; the runner fetches a year of weekly closes (one request, only the
 ticker is sent) and refreshes it weekly (`STOCK_DAYS`). The web app draws
-the chart as an inline SVG polyline, no chart library. An unknown ticker
-or Yahoo outage is stored as `stock.error` and shown, not retried until
-the next week.
+the chart as an inline SVG polyline, no chart library. A passing failure
+(timeout, dropped connection, 429, 5xx) is retried after short waits; if
+it lasts, the company record is left as it was and the next run tries
+again. An unknown ticker is stored as `stock.error` and shown, not retried
+until the next week. Positive: a Yahoo hiccup neither erases a chart nor
+hides it for a week. Negative: during a long outage every run spends the
+waits again for each due ticker.
 
 The free Hungarian filings portal (e-beszamolo.im.gov.hu) guards its
 search with an ALTCHA proof-of-work challenge, so for Hungary the researcher reads

@@ -6,7 +6,7 @@ with the current profile.
 """
 import asyncio
 from datetime import datetime, timedelta, timezone
-from urllib.error import URLError
+from urllib.error import HTTPError
 
 from playwright.async_api import async_playwright
 
@@ -189,17 +189,20 @@ async def research_companies(jobs: list[dict], location: Location, limit: int = 
 
     cost = sum(await asyncio.gather(*(one(k, j) for k, j in todo)))
     for key in by_key:
-        refresh_stock(key, log)
+        await refresh_stock(key, log)
     return cost
 
 
-def refresh_stock(key: str, log=print) -> None:
+async def refresh_stock(key: str, log=print) -> None:
     company = store.load_company(key)
     if not company or not (ticker := company["info"]["ticker"]) or not stale((company.get("stock") or {}).get("fetched"), STOCK_DAYS):
         return
     try:
-        stock = stocks.fetch(ticker)
-    except (URLError, TimeoutError) as e:  # an unknown ticker or Yahoo down: shown in the app, tried again in a week
+        stock = await asyncio.to_thread(stocks.fetch, ticker)  # the web app stays responsive meanwhile
+    except stocks.StockUnavailable as e:  # the record stays as it is, so the next run tries again
+        log(f"company {key}: no share price for {ticker} for now ({e})")
+        return
+    except HTTPError as e:  # an unknown ticker: shown in the app, tried again in a week
         stock = {"ticker": ticker, "error": str(e)}
         log(f"company {key}: no share price for {ticker} ({e})")
     store.save_company(company | {"stock": stock | {"fetched": store.now()}})
