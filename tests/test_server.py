@@ -146,3 +146,11 @@ def test_sign_in(client, monkeypatch):
 def test_signed_in_option_reaches_the_run(client, fakes):  # noqa: F811
     client.post("/api/runs", json={"mode": "review", "settings": OPTIONS | {"signed_in": True}})
     assert server.active["run"].signed_in is True and client.get("/api/run-settings").json()["signed_in"] is True
+
+
+def test_a_job_lists_its_other_ads(client):
+    store.save_job({"id": "li-1", "title": "LLM Engineer", "company": "Globex", "url": "https://x/1", "site": "linkedin"})
+    store.save_job({"id": "ph-2", "title": "LLM Engineer", "company": "Globex", "posted_by": "JobBoard", "url": "https://x/2", "site": "profession", "duplicate_of": "li-1"})
+    [job] = client.get("/api/jobs").json()
+    assert job["employer_label"] == "Globex"
+    assert job["other_ads"] == [{"id": "ph-2", "url": "https://x/2", "site": "profession", "company": "Globex", "posted_by": "JobBoard"}]

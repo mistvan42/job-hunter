@@ -65,3 +65,55 @@ def test_company_key():
     assert store.company_key("McKinsey Magyarországi Fióktelepe") == store.company_key("McKinsey") == "mckinsey"
     assert store.company_key("Lufthansa Systems Hungária Kft.") == "lufthansa-systems"
     assert store.company_key(None) == ""
+
+
+@pytest.mark.parametrize("employer, fields", [
+    ("JobBoard", {}),
+    ("JobBoard Kft.", {}),
+    ("Globex Hungary", {"company": "Globex Hungary", "posted_by": "JobBoard"}),
+    (None, {"company": None, "posted_by": "JobBoard"}),
+    ("Initech", {"company": None, "posted_by": "JobBoard"}),  # not in the ad: a guess
+])
+def test_employer_is_named_only_from_the_ad(employer, fields):
+    job = {"company": "JobBoard", "title": "AI Engineer", "description": "On behalf of Globex.Hungary we seek"}
+    assert store.employer_fields(job, employer) == fields
+    assert store.employer_fields(job | fields, employer) == fields  # applying it twice changes nothing
+
+
+def test_employer_label():
+    assert store.employer_label({"company": "Globex"}) == "Globex"
+    assert store.employer_label({"company": "Globex", "posted_by": "JobBoard"}) == "Globex (via JobBoard)"
+    assert store.employer_label({"company": None, "posted_by": "JobBoard"}) == "employer not named (via JobBoard)"
+
+
+COPY = {"id": "li-1", "company": "Globex", "posted_by": "JobBoard", "title": "AI Engineer", "found": "2026-11-01"}
+OWN = {"id": "li-2", "company": "Globex Kft.", "title": "AI Engineer", "found": "2026-11-02"}
+
+
+def main_after(*jobs):
+    for job in jobs:
+        store.save_job(job)
+    store.mark_duplicates()
+    return [j["id"] for j in store.load_jobs() if not j.get("duplicate_of")]
+
+
+def test_the_employers_own_ad_takes_over_from_an_earlier_copy():
+    third = COPY | {"id": "li-3", "found": "2026-11-03"}
+    assert main_after(COPY, third) == ["li-1"]
+    assert main_after(OWN) == ["li-2"]
+    assert store.load_job("li-1")["duplicate_of"] == store.load_job("li-3")["duplicate_of"] == "li-2"
+    assert store.mark_duplicates() == []
+
+
+def test_a_copy_the_user_reacted_to_stays_the_main_card():
+    store.set_feedback("li-1", "interesting")
+    assert main_after(COPY, OWN) == ["li-1"]
+
+
+def test_a_screened_out_ad_does_not_hide_a_kept_copy():
+    assert main_after(COPY, OWN | {"screen": {"keep": False, "reason": "x"}}) == ["li-1"]
+
+
+def test_unnamed_clients_of_different_recruiters_are_different_jobs():
+    unnamed = {"company": None, "title": "AI Engineer", "found": "2026-11-01"}
+    assert main_after(unnamed | {"id": "li-1", "posted_by": "A"}, unnamed | {"id": "li-2", "posted_by": "B"}) == ["li-1", "li-2"]

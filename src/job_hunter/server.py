@@ -130,9 +130,13 @@ def require_setup() -> None:
 
 @app.get("/api/jobs")
 def jobs():
-    feedback = store.load_feedback()
-    return [j | {"feedback": feedback.get(j["id"]), "company_key": store.company_key(j.get("company"))}
-            for j in store.load_jobs() if not j.get("duplicate_of")]
+    feedback, saved, other_ads = store.load_feedback(), store.load_jobs(), {}
+    for j in saved:
+        if main := j.get("duplicate_of"):
+            other_ads.setdefault(main, []).append({k: j.get(k) for k in ("id", "url", "site", "company", "posted_by")})
+    return [j | {"feedback": feedback.get(j["id"]), "company_key": store.company_key(j.get("company")),
+                 "employer_label": store.employer_label(j), "other_ads": other_ads.get(j["id"], [])}
+            for j in saved if not j.get("duplicate_of")]
 
 
 @app.get("/api/companies")

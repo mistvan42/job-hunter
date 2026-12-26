@@ -265,10 +265,12 @@ class Crawler:
         url = self.mod.search_url(**query, **self.mod.search_params(self.location))
         html = await self.load_signed(url) if self.signed else (await self.load(url))[1]
         cards, known = (self.mod.parse_signed_search if self.signed else self.mod.parse_search)(html), store.known_ids()
-        same = {store.match_key(j): j["id"] for j in store.load_jobs()}  # the same posting saved from the other site
+        # The same posting saved from the other site. A search card shows who posted it, so saved jobs are compared
+        # by their poster too: a middleman's copy must not hide the employer's own ad from being opened.
+        same = {store.match_key(j.get("posted_by") or j.get("company"), j.get("title")): j["id"] for j in store.load_jobs()}
         for c in cards:
             self.urls[c["id"]], self.cards[c["id"]] = c["url"], c | {"query": query}
-            c["known"] = c["id"] in known or same.get(store.match_key(c))
+            c["known"] = c["id"] in known or same.get(store.match_key(c["company"], c["title"]))
         self.log(f"{self.site}: search {query} -> {len(cards)} cards, {sum(not c['known'] for c in cards)} new")
         return cards
 
