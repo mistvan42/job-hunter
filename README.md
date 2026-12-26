@@ -55,7 +55,8 @@ flowchart LR
   accept, reject or comment on, or by your own edits.
 - **Company facts:** size, revenue, funding, layoffs, ratings and share price,
   each figure with its source.
-- **Duplicates** across sites and reposts are merged.
+- **Duplicates** across sites and reposts are merged. A job board's or recruiter's
+  copy is linked to the employer's own ad, and the card shows who you would work for.
 
 ## Setup
 

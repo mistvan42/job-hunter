@@ -184,11 +184,29 @@ decisions, so an agent can never overwrite a decision.
 `Run.to_grade` re-grades jobs without feedback when the profile changed, so
 the ranking follows the profile.
 
+**The employer is who you would work for, not who posted the ad.** Job
+boards and recruiters post for others. The gate's Haiku call also names the
+employer; `company` then holds it and `posted_by` the poster, so research,
+grading and duplicates need no change. With a recruiter and no named client,
+`company` is empty and nothing is researched. A name the ad doesn't contain
+is a guess and counts as not named (`store_utils.employer_fields`). The
+user's picks get the same question but are never screened. Positive: one
+extra field, no extra call for scouted jobs (one per pick). Negative:
+whatever reads the ad's own name (search cards) must read `posted_by`, and a
+middleman the check misses still counts as the employer. A firm that places
+its own people for an unnamed client counts as a middleman.
+
 **Duplicates by company + title** (`store_utils.match_key`, accents and legal
-suffixes removed): the same job on both sites, or reposted, keeps one card.
-The crawler also marks search cards that match a saved job as known, so the
-scout doesn't open them. Downside: two different roles with the same title
-at one company would merge.
+suffixes removed): the same job on both sites, reposted, or posted by a
+middleman keeps one card. Without a named employer the poster stands in, so
+two recruiters' unnamed clients are not merged. The main card is chosen in
+this order: the user reacted to it, not screened out, the employer's own ad,
+found first; a better copy found later takes over, and the card links the
+others. A screened-out copy never hides a kept one, since borderline verdicts
+vary between runs. The crawler marks search cards that match a saved job as
+known, comparing by poster, so a middleman's saved copy never stops the
+employer's own ad from being opened. Downside: two different roles with the
+same title at one company would merge.
 
 **Company research is a separate agent with web tools only**
 (`agents.research_company`, `runner.research_companies`). It is the only
@@ -249,7 +267,7 @@ flowchart LR
     Y --> P[profiler: Search proposals]
 ```
 
-**A Haiku gate reads each opened job** (`agents.gate`, started as a task by
+**A Haiku gate reads each opened job** and names its employer (see above) (`agents.gate`, started as a task by
 `open_jobs` so it runs while the crawler waits before the next page). It sees
 the base plus the Must have, Avoids and Open questions sections and drops a job
 only on a clear contradiction (the wrong main language, a people-managing role,
@@ -257,7 +275,7 @@ an unrelated field). Positive: the scout's context stays small and Opus tokens
 go to searching; the grader sees fewer, better jobs. Negative: Haiku will
 sometimes drop a borderline job, so dropped jobs are kept with their reason
 behind a "Screened out" filter, and a dropped job the user likes reaches the
-profiler with the gate's reason. The user's own platform saves are never gated.
+profiler with the gate's reason. The user's own platform saves are never screened.
 A failing gate call is not caught: it surfaces as a tool error to the scout.
 
 **Queries are learned from results, not guessed** (`yield_utils`). Each job
@@ -314,7 +332,7 @@ no longer versioned by git; the app's profile log records every change instead.
 | `data/proposals/<n>.json` | A proposed changelog: add / rephrase / merge / drop, each with before, after, why, sources, and the comment / reply history | Profiler agent (via the runner) |
 | `data/proposals/<n>.review.json` | The user's accept / reject / comment per entry | **Only the web app** |
 | `data/profile-log.md` | Every applied change, in order, with its why and sources; rejected and skipped entries too | Apply |
-| `data/jobs/<id>.json` | One file per posting ever seen: facts, full description text, `grade` (with the preferences `version` it used), `duplicate_of` | Crawler, grader |
+| `data/jobs/<id>.json` | One file per posting ever seen: facts (`company`: the employer, empty if not named; `posted_by`: the board or recruiter, when it is someone else), full description text, `grade` (with the preferences `version` it used), `duplicate_of` | Crawler, grader |
 | `data/companies/<key>.json` | One per employer (`store_utils.company_key`): research `info` with a basis, year and source per figure, `per_employee`, `stock` (weekly closes) | Company researcher, runner |
 | `data/feedback.json` | applied / interesting / not interested, reason, optional score | **Only the web app** |
 | `data/runs/<n>.json` | What each run did: log, per-site searches / opened jobs / stops, cost, summary | The run |
@@ -344,7 +362,7 @@ ClaudeAgentOptions(
 | profiler | base, preferences, new feedback + platform saves, rejected / commented entries | none | proposal entries (JSON schema) |
 | reviser (profiler prompt) | the commented entries | none | revised entry + reply, or withdraw |
 | scout (one per site, medium effort) | preferences, site help, the site's query results, job budget | in-process MCP `search`, `open_jobs` (`create_sdk_mcp_server`) | a short summary |
-| gate (Haiku, per opened job) | base, Must have / Avoids / Open questions, the job text | none | keep or drop + one-line reason |
+| gate (Haiku, per opened job and pick) | base, Must have / Avoids / Open questions, the job text | none | keep or drop + one-line reason, the employer (or none named) |
 | grader (batches of 6, 3 at a time) | base, preferences, the last 30 reactions, job texts, a one-line company brief | none | fit 1–10, why, risks, unknown, research, remote, wildcard |
 | setup drafter (setup view) | the text of all uploaded documents, what the form holds | none | the setup form's fields (JSON schema) |
 | company (3 at a time) | **only** the employer's name, city and country | built-in `WebSearch`, `WebFetch` | company facts (JSON schema), Yahoo ticker |
