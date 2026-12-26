@@ -266,7 +266,7 @@ async def gate(job: dict, context: str, log=print) -> tuple[dict, float]:
 # Grader
 
 def job_brief(job: dict, max_chars: int = 6000) -> str:
-    facts = {k: job.get(k) for k in ("title", "company", "posted_by", "location", "salary", "seniority", "employment", "posted", "posted_ago", "applicants", "remote")}
+    facts = {k: job.get(k) for k in ("title", "company", "posted_by", "location", "salary", "seniority", "employment", "applicants", "remote")} | {"posted": store.posted_date(job)}
     facts = {k: v for k, v in facts.items() if v}
     if job.get("saved_on_platform"):
         facts["note"] = f"the user saved this job on {job['site']}"

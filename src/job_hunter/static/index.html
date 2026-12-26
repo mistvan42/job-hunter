@@ -309,7 +309,7 @@ function otherAdTags(j) {
 function jobCard(j) {
   const g = j.grade, f = j.feedback || {};
   const site = siteName(j.site);
-  const facts = [j.employer_label, j.location, j.salary, j.seniority, j.posted ? `posted ${ago(j.posted)}` : j.posted_ago ? `posted ${j.posted_ago}` : "", j.applicants].filter(Boolean).map(esc).join(" · ");
+  const facts = [j.employer_label, j.location, j.salary, j.seniority, j.posted ? `posted ${ago(j.posted)}` : "", j.applicants].filter(Boolean).map(esc).join(" · ");
   return `<div class="card job" id="${esc(j.id)}">
     <div class="fit" style="background:${g ? fitColor(g.fit) : "#c4c7cc"}" title="Predicted fit (1-10)">${g ? g.fit : "–"}<small>${g ? "fit" : "new"}</small></div>
     <div>
