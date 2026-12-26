@@ -100,23 +100,49 @@ def company_key(name: str) -> str:
     return "-".join(words(re.sub(r"korl[aá]tolt.*", "", name or "", flags=re.I)))
 
 
-def match_key(job: dict) -> str:
-    """Company + title: the same posting on two sites, or reposted."""
-    return " ".join(words(f"{job.get('company', '')} {job.get('title', '')}"))
+def match_key(company: str | None, title: str | None) -> str:
+    """Company + title: the same posting on two sites, reposted, or posted by a middleman."""
+    return " ".join(words(f"{company or ''} {title or ''}"))
+
+
+def employer_fields(job: dict, employer: str | None) -> dict:
+    """The job fields to update, given who the check says the person would work for.
+
+    A name the ad doesn't contain is a guess, so it counts as not named.
+    """
+    poster = job.get("posted_by") or job.get("company")
+    if employer and (employer == poster or company_key(employer) and company_key(employer) == company_key(poster)):
+        return {}
+    ad = " ".join(words(f"{job.get('title') or ''} {job.get('description') or ''}"))
+    name = " ".join(words(employer or ""))
+    named = name and f" {name} " in f" {ad} "
+    return {"company": employer if named else None, "posted_by": poster}
+
+
+def employer_label(job: dict) -> str:
+    """Who the person would work for, and who posted the ad if that is someone else."""
+    if not job.get("posted_by"):
+        return job.get("company") or "employer not named"
+    return f"{job.get('company') or 'employer not named'} (via {job['posted_by']})"
 
 
 def mark_duplicates() -> list[tuple[str, str]]:
-    """Point every later job with the same match key to the first one seen; returns (duplicate, original) pairs."""
-    first, pairs = {}, []
-    for job in sorted(load_jobs(), key=lambda j: (j.get("found", ""), j["id"])):
-        if job.get("duplicate_of"):
-            continue
-        key = match_key(job)
-        if key in first:
-            update_job(job["id"], {"duplicate_of": first[key]})
-            pairs.append((job["id"], first[key]))
-        else:
-            first[key] = job["id"]
+    """Point the copies of one job at its main card; returns the (copy, main) pairs that changed in this call.
+
+    The main card is the best copy known so far, so it can move when a better one is found.
+    """
+    feedback, groups, pairs = load_feedback(), {}, []
+    for job in load_jobs():
+        groups.setdefault(match_key(job.get("company") or job.get("posted_by"), job.get("title")), []).append(job)
+    for copies in groups.values():
+        main = min(copies, key=lambda j: (j["id"] not in feedback, (j.get("screen") or {}).get("keep") is False,
+                                          bool(j.get("posted_by")), j.get("found", ""), j["id"]))
+        for job in copies:
+            target = None if job is main else main["id"]
+            if job.get("duplicate_of") != target:
+                update_job(job["id"], {"duplicate_of": target})
+                if target:
+                    pairs.append((job["id"], target))
     return pairs
 
 

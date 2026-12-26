@@ -431,3 +431,13 @@ def test_sign_in_check_window_explains_itself_on_every_page(monkeypatch):
     assert run(crawler.import_session("linkedin", "profile", log=lambda *_: None))
     assert [kind for kind, _ in events] == ["script", "goto"]
     assert "closes by itself" in events[0][1]
+
+
+def test_a_middlemans_saved_ad_does_not_make_the_employers_own_ad_known():
+    store.save_job({"id": "li-1", "company": "Globex", "posted_by": "JobBoard", "title": "AI Engineer", "found": "2026-11-01"})
+    cards = "".join(f'<div class="base-search-card" data-entity-urn="urn:li:jobPosting:{n}"><h3 class="base-search-card__title">AI Engineer</h3>'
+                    f'<h4 class="base-search-card__subtitle">{company}</h4></div>'
+                    for n, company in ((2, "JobBoard"), (3, "Globex")))
+    c, _ = make("linkedin", [(200, "https://www.linkedin.com/jobs/search/", cards)])
+    found = run(c.search(keywords="AI"))
+    assert [(card["company"], card["known"] or None) for card in found] == [("JobBoard", "li-1"), ("Globex", None)]
