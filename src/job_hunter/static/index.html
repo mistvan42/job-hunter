@@ -281,7 +281,7 @@ function renderJobs() {
   const counts = Object.fromEntries(FILTERS.map(([k]) => [k, 0]));
   S.jobs.forEach(j => FILTERS.forEach(([k]) => { const save = S.filter; S.filter = k; if (inFilter(j)) counts[k]++; S.filter = save; }));
   const q = S.q.toLowerCase();
-  let jobs = S.jobs.filter(inFilter).filter(j => !q || [j.title, j.company, j.location, j.grade?.why].join(" ").toLowerCase().includes(q));
+  let jobs = S.jobs.filter(inFilter).filter(j => !q || [j.title, j.employer_label, j.location, j.grade?.why].join(" ").toLowerCase().includes(q));
   jobs.sort(S.sort === "fit" ? (a, b) => (b.grade?.fit ?? -1) - (a.grade?.fit ?? -1) || (b.found || "").localeCompare(a.found || "")
                              : (a, b) => (b.found || "").localeCompare(a.found || "") || (b.grade?.fit ?? -1) - (a.grade?.fit ?? -1));
   $("#view-jobs").innerHTML = `
@@ -295,10 +295,21 @@ function renderJobs() {
   if (S.view === "jobs") { const el = document.getElementById(location.hash.slice(1)); if (el && !S._scrolled) { el.scrollIntoView(); S._scrolled = true; } }
 }
 
+const siteName = site => site === "linkedin" ? "LinkedIn" : "Profession.hu";
+// The other ads of the same job, and whether the employer's own one is among them
+function otherAdTags(j) {
+  const tags = j.other_ads.map(a => {
+    const who = a.posted_by ? ` via ${a.posted_by}` : j.posted_by ? " (employer's own ad)" : "";
+    return `<span class="tag">${link(a.url, esc(`also on ${siteName(a.site)}${who}`))}</span>`;
+  });
+  if (j.posted_by && j.company && j.other_ads.every(a => a.posted_by)) tags.push(`<span class="tag">original not found yet</span>`);
+  return tags.join("");
+}
+
 function jobCard(j) {
   const g = j.grade, f = j.feedback || {};
-  const site = j.site === "linkedin" ? "LinkedIn" : "Profession.hu";
-  const facts = [j.company, j.location, j.salary, j.seniority, j.posted ? `posted ${ago(j.posted)}` : j.posted_ago ? `posted ${j.posted_ago}` : "", j.applicants].filter(Boolean).map(esc).join(" · ");
+  const site = siteName(j.site);
+  const facts = [j.employer_label, j.location, j.salary, j.seniority, j.posted ? `posted ${ago(j.posted)}` : j.posted_ago ? `posted ${j.posted_ago}` : "", j.applicants].filter(Boolean).map(esc).join(" · ");
   return `<div class="card job" id="${esc(j.id)}">
     <div class="fit" style="background:${g ? fitColor(g.fit) : "#c4c7cc"}" title="Predicted fit (1-10)">${g ? g.fit : "–"}<small>${g ? "fit" : "new"}</small></div>
     <div>
@@ -306,6 +317,7 @@ function jobCard(j) {
       <div class="meta">${facts}</div>
       <div>
         <span class="tag">${site}</span>
+        ${otherAdTags(j)}
         ${j.saved_on_platform ? `<span class="tag saved">you saved it on ${site}</span>` : ""}
         ${g?.wildcard ? `<span class="tag wild" title="Unlike your usual picks: your reaction teaches the grader">wildcard</span>` : ""}
         ${g ? `<span class="tag">research: ${esc(g.research)}</span><span class="tag">${esc(g.remote)}</span>` : ""}
@@ -350,6 +362,7 @@ function spark(st) {
     <div><b style="color:${color}">${st.change >= 0 ? "+" : ""}${(st.change * 100).toFixed(0)}%</b> in a year · ${esc(st.ticker)} ${esc(st.currency)} ${last.toLocaleString()}${st.low != null ? ` · 52w ${st.low.toLocaleString()}–${st.high.toLocaleString()}` : ""}</div></div>`;
 }
 function companyPanel(j) {
+  if (!j.company) return `<details><summary>Company</summary><div class="co muted">The ad doesn't name the employer, so there is nothing to research.</div></details>`;
   const c = S.companies[j.company_key];
   if (!c) return `<details><summary>Company</summary><div class="co muted">Not researched yet: the next run does it (or <code>job-hunter companies</code>).</div></details>`;
   const i = c.info, pe = c.per_employee || {}, n = v => Math.round(v).toLocaleString();
@@ -509,7 +522,6 @@ function renderRuns() {
 
 async function showRun(n) { S.current = { run: await api(`/api/runs/${n}`), active: S.current?.active && S.current.run.n === n, busy: S.current?.busy }; renderRuns(); }
 async function siteAction(site, action, question) { if (!confirm(question)) return; await api(`/api/sites/${site}/${action}`, {}); await load("sites"); toast("Done"); }
-const siteName = k => k === "linkedin" ? "LinkedIn" : "Profession.hu";
 function renderSites() {
   $("#sitesPane").innerHTML = `<h3>Sites</h3>` + Object.entries(S.sites).map(([k, s]) => {
     const login = s.signing_in ? `<span class="warn">Chrome is open: sign in, then close the window</span>`
