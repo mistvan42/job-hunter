@@ -4,7 +4,7 @@ import os
 import re
 import unicodedata
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from job_hunter.utils.location_utils import Location
@@ -27,6 +27,9 @@ PREFERENCES = ROOT / "private" / "preferences.md"
 BASE = ROOT / "private" / "base.md"
 LOCATION = ROOT / "private" / "location.json"
 RENAMED_COMPANY_FIELDS = {"employees_hungary": "employees_local", "revenue_hungary_usd": "revenue_local_usd", "budapest_office_role": "local_office_role"}
+
+POSTED_AGO = re.compile(r"(\d+) (minute|hour|day|week|month|year)s? ago")
+DAYS_PER_UNIT = {"minute": 0, "hour": 0, "day": 1, "week": 7, "month": 30, "year": 365}
 
 
 def now() -> str:
@@ -103,6 +106,16 @@ def company_key(name: str) -> str:
 def match_key(company: str | None, title: str | None) -> str:
     """Company + title: the same posting on two sites, reposted, or posted by a middleman."""
     return " ".join(words(f"{company or ''} {title or ''}"))
+
+
+def posted_date(job: dict) -> str | None:
+    """The day the ad was posted. A relative age ("2 weeks ago") was true on the day the job was found, so it is counted back from there."""
+    if job.get("posted"):
+        return job["posted"]
+    age = POSTED_AGO.search(job.get("posted_ago") or "")
+    if not age:
+        return None
+    return (date.fromisoformat(job["found"]) - timedelta(days=int(age[1]) * DAYS_PER_UNIT[age[2]])).isoformat()
 
 
 def employer_fields(job: dict, employer: str | None) -> dict:

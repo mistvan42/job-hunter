@@ -117,3 +117,15 @@ def test_a_screened_out_ad_does_not_hide_a_kept_copy():
 def test_unnamed_clients_of_different_recruiters_are_different_jobs():
     unnamed = {"company": None, "title": "AI Engineer", "found": "2026-11-01"}
     assert main_after(unnamed | {"id": "li-1", "posted_by": "A"}, unnamed | {"id": "li-2", "posted_by": "B"}) == ["li-1", "li-2"]
+
+
+@pytest.mark.parametrize(("posted_ago", "expected"), [
+    ("2 hours ago", "2026-12-05"), ("1 day ago", "2026-12-04"), ("3 weeks ago", "2026-11-14"),
+    ("Reposted 2 months ago", "2026-10-06"), ("some other wording", None), (None, None),
+])
+def test_posting_date_is_counted_back_from_the_day_the_job_was_found(posted_ago, expected):
+    assert store.posted_date({"posted_ago": posted_ago, "found": "2026-12-05"}) == expected
+
+
+def test_posting_date_given_by_the_site_wins():
+    assert store.posted_date({"posted": "2026-12-01", "found": "2026-12-05"}) == "2026-12-01"

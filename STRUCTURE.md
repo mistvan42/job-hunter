@@ -196,6 +196,12 @@ whatever reads the ad's own name (search cards) must read `posted_by`, and a
 middleman the check misses still counts as the employer. A firm that places
 its own people for an unnamed client counts as a middleman.
 
+**Posting dates are worked out, not stored.** LinkedIn job pages give only an
+age ("2 weeks ago"), which is wrong a day later. It is counted back from the
+day the job was found (`store_utils.posted_date`), so the web app always shows
+the current age with no page reloads. The date is only as exact as the site's
+wording (a "month" counts as 30 days).
+
 **Duplicates by company + title** (`store_utils.match_key`, accents and legal
 suffixes removed): the same job on both sites, reposted, or posted by a
 middleman keeps one card. Without a named employer the poster stands in, so

@@ -135,7 +135,8 @@ def jobs():
         if main := j.get("duplicate_of"):
             other_ads.setdefault(main, []).append({k: j.get(k) for k in ("id", "url", "site", "company", "posted_by")})
     return [j | {"feedback": feedback.get(j["id"]), "company_key": store.company_key(j.get("company")),
-                 "employer_label": store.employer_label(j), "other_ads": other_ads.get(j["id"], [])}
+                 "employer_label": store.employer_label(j),
+                 "posted": store.posted_date(j), "other_ads": other_ads.get(j["id"], [])}
             for j in saved if not j.get("duplicate_of")]
 
 
