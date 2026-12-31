@@ -184,6 +184,23 @@ decisions, so an agent can never overwrite a decision.
 `Run.to_grade` re-grades jobs without feedback when the profile changed, so
 the ranking follows the profile.
 
+**The grader sees the preferences, not past reactions.** Reactions reach it
+only as preferences the user reviewed (reactions → profiler → proposal), so
+there is one statement of what they want. Example reactions in the prompt were
+tested against leaving them out (2026-12-27: 30 jobs the user reacted to and 31
+open ones, graded repeatedly): no measurable gain in accuracy, slightly less
+consistent grades, mostly lower scores. Positive: a smaller prompt, and nothing
+shapes grades unreviewed. Negative: a new reaction counts only after the next
+proposal, scores run higher than the user's own, and the test was too small to
+rule out a modest benefit.
+
+**A mark made by Claude is not a reaction.** A Claude session can clear jobs off
+the review queue for the user; such a mark hides the job but is kept from the
+profiler, the liked / disliked counts of the queries and the prediction check
+(`store_utils.load_user_reactions`). Otherwise the grader's own guesses would
+come back as the user's taste. Reacting to the job in the web app replaces the
+mark with the user's own.
+
 **The employer is who you would work for, not who posted the ad.** Job
 boards and recruiters post for others. The gate's Haiku call also names the
 employer; `company` then holds it and `posted_by` the poster, so research,
@@ -340,7 +357,7 @@ no longer versioned by git; the app's profile log records every change instead.
 | `data/profile-log.md` | Every applied change, in order, with its why and sources; rejected and skipped entries too | Apply |
 | `data/jobs/<id>.json` | One file per posting ever seen: facts (`company`: the employer, empty if not named; `posted_by`: the board or recruiter, when it is someone else), full description text, `grade` (with the preferences `version` it used), `duplicate_of` | Crawler, grader |
 | `data/companies/<key>.json` | One per employer (`store_utils.company_key`): research `info` with a basis, year and source per figure, `per_employee`, `stock` (weekly closes) | Company researcher, runner |
-| `data/feedback.json` | applied / interesting / not interested, reason, optional score | **Only the web app** |
+| `data/feedback.json` | applied / interesting / not interested, reason, optional score, who marked it (`marked_by`) | The web app; a Claude session the user asked to mark jobs, as `claude` |
 | `data/runs/<n>.json` | What each run did: log, per-site searches / opened jobs / stops, cost, summary | The run |
 | `data/run_settings.json` | Options of the last run (sources, new jobs per site, token limit), offered again in the Run dialog | The web app, when a run starts |
 | `data/site_state.json` | Per site: pause (`blocked_until`, reason, evidence), signed-in switch, pages today | Crawler; the user's buttons |
@@ -365,11 +382,11 @@ ClaudeAgentOptions(
 
 | Agent | Input (all in the prompt) | Tools | Output |
 |---|---|---|---|
-| profiler | base, preferences, new feedback + platform saves, rejected / commented entries | none | proposal entries (JSON schema) |
+| profiler | base, preferences, the user's own new reactions + platform saves, rejected / commented entries | none | proposal entries (JSON schema) |
 | reviser (profiler prompt) | the commented entries | none | revised entry + reply, or withdraw |
 | scout (one per site, medium effort) | preferences, site help, the site's query results, job budget | in-process MCP `search`, `open_jobs` (`create_sdk_mcp_server`) | a short summary |
 | gate (Haiku, per opened job and pick) | base, Must have / Avoids / Open questions, the job text | none | keep or drop + one-line reason, the employer (or none named) |
-| grader (batches of 6, 3 at a time) | base, preferences, the last 30 reactions, job texts, a one-line company brief | none | fit 1–10, why, risks, unknown, research, remote, wildcard |
+| grader (batches of 6, 3 at a time) | base, preferences, job texts, a one-line company brief | none | fit 1–10, why, risks, unknown, research, remote, wildcard |
 | setup drafter (setup view) | the text of all uploaded documents, what the form holds | none | the setup form's fields (JSON schema) |
 | company (3 at a time) | **only** the employer's name, city and country | built-in `WebSearch`, `WebFetch` | company facts (JSON schema), Yahoo ticker |
 

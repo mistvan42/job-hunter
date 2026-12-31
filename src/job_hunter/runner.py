@@ -38,23 +38,9 @@ def load_settings() -> dict:
     return SETTINGS | store.read_json(store.RUN_SETTINGS, {})
 
 
-def feedback_lines(limit: int = 30) -> str:
-    """The user's reactions, newest first, with what the grader had predicted: calibration for grader and profiler."""
-    feedback = sorted(store.load_feedback().items(), key=lambda kv: kv[1]["at"], reverse=True)[:limit]
-    lines = []
-    for job_id, f in feedback:
-        job = store.load_job(job_id) or {}
-        grade = job.get("grade") or {}
-        lines.append(f"- {job_id} | {job.get('title')} | {store.employer_label(job)} | {job.get('location')}"
-                     f" | predicted {grade.get('fit', '?')} ({grade.get('why', '')})"
-                     f" | user: {f['status']}" + (f", score {f['score']}" if f.get("score") else "")
-                     + (f", reason: {f['reason']}" if f.get("reason") else ""))
-    return "\n".join(lines)
-
-
 def evidence_since(since: str | None) -> str:
-    """New feedback and platform saves since the last proposal, for the profiler."""
-    feedback = {k: v for k, v in store.load_feedback().items() if not since or v["at"] > since}
+    """The user's new reactions and platform saves since the last proposal, for the profiler."""
+    feedback = {k: v for k, v in store.load_user_reactions().items() if not since or v["at"] > since}
     lines = []
     for job_id, f in sorted(feedback.items(), key=lambda kv: kv[1]["at"]):
         job = store.load_job(job_id) or {}
@@ -74,7 +60,7 @@ def evidence_since(since: str | None) -> str:
 
 def query_yields() -> dict:
     """What every search query brought so far, from job files, feedback and run logs."""
-    return yields.yields(store.load_jobs(), store.load_feedback(), [store.load_run(n) for n in store.run_numbers()])
+    return yields.yields(store.load_jobs(), store.load_user_reactions(), [store.load_run(n) for n in store.run_numbers()])
 
 
 def site_yields(site: str) -> str:
@@ -106,7 +92,7 @@ def needs_proposal() -> bool:
     since = last_proposal_time()
     if not store.proposal_numbers():
         return True
-    return any(f["at"] > since for f in store.load_feedback().values())
+    return any(f["at"] > since for f in store.load_user_reactions().values())
 
 
 async def make_proposal(run_n: int | None, log=print) -> tuple[dict, float]:
@@ -375,7 +361,7 @@ class Run:
             return
         self.status("grading")
         self.log(f"grading {len(jobs)} jobs")
-        base, prefs_text, feedback, version = store.BASE.read_text(), store.PREFERENCES.read_text(), feedback_lines(), profile.version()
+        base, prefs_text, version = store.BASE.read_text(), store.PREFERENCES.read_text(), profile.version()
         limit, left = asyncio.Semaphore(3), []
 
         async def batch(group):
@@ -383,7 +369,7 @@ class Run:
                 if self.over_ceiling():
                     left.append(len(group))
                     return
-                output, cost = await agents.grade(base, prefs_text, feedback, group, log=self.log)
+                output, cost = await agents.grade(base, prefs_text, group, log=self.log)
             self.add_cost(cost)
             ids = {j["id"] for j in group}
             for g in output["grades"]:
@@ -409,8 +395,8 @@ class Run:
 
 
 def prediction_check() -> str | None:
-    """How the grader's predictions compared with the user's feedback so far."""
-    pairs = [(store.load_job(i) or {}, f) for i, f in store.load_feedback().items()]
+    """How the grader's predictions compared with the user's own reactions so far."""
+    pairs = [(store.load_job(i) or {}, f) for i, f in store.load_user_reactions().items()]
     pairs = [(j["grade"]["fit"], f) for j, f in pairs if j.get("grade")]
     if not pairs:
         return None
