@@ -274,9 +274,8 @@ def job_brief(job: dict, max_chars: int = 6000) -> str:
     return f"### {job['id']}\n{json.dumps(facts, ensure_ascii=False)}{about}\n\n{(job.get('description') or '')[:max_chars]}"
 
 
-async def grade(base: str, preferences: str, feedback: str, jobs: list[dict], log=print) -> tuple[dict, float]:
-    text = prompt("grader", base=base, preferences=preferences, feedback=feedback or "(no feedback yet)",
-                  jobs="\n\n".join(job_brief(j) for j in jobs))
+async def grade(base: str, preferences: str, jobs: list[dict], log=print) -> tuple[dict, float]:
+    text = prompt("grader", base=base, preferences=preferences, jobs="\n\n".join(job_brief(j) for j in jobs))
     return await ask(text, GRADES, effort="medium", budget_usd=1.5, log=log)
 
 

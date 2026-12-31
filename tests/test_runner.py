@@ -27,7 +27,7 @@ def fakes(monkeypatch):
         store.save_job({"id": "li-7", "site": "linkedin", "title": "LLM Engineer", "company": "Acme", "found": store.now()[:10], "description": "x"})
         return "ran 1 search", 0.2
 
-    async def grade(base, prefs, feedback, jobs, log=print):
+    async def grade(base, prefs, jobs, log=print):
         calls["grade"].append([j["id"] for j in jobs])
         calls["briefs"].extend(j.get("company_brief") for j in jobs)
         return {"grades": [{"id": j["id"], "fit": 8, "why": "agents", "risks": "", "unknown": "", "research": "some", "remote": "hybrid", "wildcard": False} for j in jobs]}, 0.05
@@ -129,6 +129,35 @@ def test_new_feedback_triggers_proposal_with_evidence(fakes):
 
     asyncio.run(scenario())
     assert not fakes["propose"][0]["seed"] and "only pipelines, no LLMs" in fakes["propose"][0]["evidence"]
+
+
+def test_marks_made_by_claude_are_not_the_users_reactions():
+    store.save_proposal({"n": 1, "status": "applied", "feedback_until": "2026-01-01T00:00:00+00:00", "entries": []})
+    store.save_job({"id": "li-1", "title": "a", "company": "X", "site": "linkedin", "grade": {"fit": 2, "why": "no LLMs"}})
+    store.save_job({"id": "li-2", "title": "b", "company": "Y", "site": "linkedin", "grade": {"fit": 8, "why": "agents"}})
+    store.set_feedback("li-1", "not_interested", "low grade", marked_by="claude")
+    assert not runner.needs_proposal() and "li-1" not in runner.evidence_since(None) and runner.prediction_check() is None
+    assert [j["id"] for j in runner.Run(mode="current").to_grade()] == ["li-2"]  # a marked job still leaves the queue
+    store.set_feedback("li-2", "applied", "great team")
+    assert runner.needs_proposal()
+    assert "great team" in runner.evidence_since(None) and "low grade" not in runner.evidence_since(None)
+    store.set_feedback("li-1", "interesting", "I like it after all")  # the user's own reaction replaces the mark
+    assert "I like it after all" in runner.evidence_since(None)
+
+
+def test_the_grader_sees_the_profile_and_jobs_but_no_past_reactions(monkeypatch):
+    seen = {}
+
+    async def ask(text, schema=None, **kw):
+        seen["text"] = text
+        return {"grades": []}, 0.0
+
+    monkeypatch.setattr(agents, "ask", ask)
+    store.save_job({"id": "li-1", "title": "Past job"})
+    store.set_feedback("li-1", "not_interested", "boring domain")
+    asyncio.run(agents.grade("BASE FACTS", "PREFERENCE LINES", [{"id": "li-2", "title": "New job"}]))
+    assert all(part in seen["text"] for part in ("BASE FACTS", "PREFERENCE LINES", "New job")) and "{{" not in seen["text"]
+    assert "Past job" not in seen["text"] and "boring domain" not in seen["text"] and "reacted" not in seen["text"]
 
 
 def test_stale_grades_are_redone_and_feedback_jobs_skipped(fakes):

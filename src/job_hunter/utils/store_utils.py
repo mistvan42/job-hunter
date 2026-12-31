@@ -6,6 +6,7 @@ import unicodedata
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Literal
 
 from job_hunter.utils.location_utils import Location
 
@@ -183,18 +184,25 @@ def rename_old_company_fields() -> None:
         save_company(company | {"info": info, "per_employee": {"group": per["group"], "local": per["hungary"]}, "country": "Hungary"})
 
 
-# Feedback (written only by the web app)
+# Feedback (written by the web app; a Claude session that marks jobs for the user says so in `marked_by`)
 
 def load_feedback() -> dict:
+    """Every marked job, whoever marked it: these have left the review queue."""
     return read_json(FEEDBACK, {})
 
 
-def set_feedback(job_id: str, status: str | None, reason: str = "", score: int | None = None) -> dict:
+def load_user_reactions() -> dict:
+    """Only what the user said themselves: the evidence of what they want. Marks from before `marked_by` are the user's."""
+    return {job_id: f for job_id, f in load_feedback().items() if f.get("marked_by") != "claude"}
+
+
+def set_feedback(job_id: str, status: str | None, reason: str = "", score: int | None = None,
+                 marked_by: Literal["user", "claude"] = "user") -> dict:
     feedback = load_feedback()
     if status is None:
         feedback.pop(job_id, None)
     else:
-        feedback[job_id] = {"status": status, "reason": reason, "score": score, "at": now()}
+        feedback[job_id] = {"status": status, "reason": reason, "score": score, "marked_by": marked_by, "at": now()}
     write_json(FEEDBACK, feedback)
     return feedback
 

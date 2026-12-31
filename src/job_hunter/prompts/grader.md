@@ -8,10 +8,6 @@ You predict how well each job fits **this particular person**, 1–10.
 
 {{preferences}}
 
-## How they reacted to prior jobs (calibrate to these; they beat any formula)
-
-{{feedback}}
-
 ## Jobs to grade
 
 {{jobs}}
